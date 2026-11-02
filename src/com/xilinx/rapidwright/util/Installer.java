@@ -39,14 +39,15 @@ import java.lang.ProcessBuilder.Redirect;
 import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.net.URLConnection;
 import java.net.UnknownHostException;
-import java.nio.channels.Channels;
-import java.nio.channels.ReadableByteChannel;
 import java.nio.charset.Charset;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -169,9 +170,19 @@ public class Installer {
 
         long transferred = -1;
 
-        try (FileOutputStream fos = new FileOutputStream(newFile);
-            ReadableByteChannel rbc = Channels.newChannel(new URL(url).openStream()) ) {
-            transferred = fos.getChannel().transferFrom(rbc, 0, Long.MAX_VALUE);
+        try {
+            URLConnection connection = new URL(url).openConnection();
+            connection.setConnectTimeout(30000);
+            connection.setReadTimeout(120000);
+            connection.setUseCaches(false);
+            try (InputStream input = connection.getInputStream()) {
+                transferred = Files.copy(input, newFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            long expectedLength = connection.getContentLengthLong();
+            if (expectedLength >= 0 && transferred != expectedLength) {
+                throw new IOException("Incomplete response: expected " + expectedLength
+                        + " bytes, received " + transferred);
+            }
         } catch (MalformedURLException e) {
             throw new RuntimeException("ERROR: Couldn't download file from url: "
                     + url + ", URL is not valid.");
@@ -183,6 +194,69 @@ public class Installer {
                     + ", ensure a stable Internet connection.", e);
         }
         return transferred;
+    }
+
+    /**
+     * Downloads and verifies a file, retrying transient transfer failures and
+     * checksum mismatches up to five times with exponential backoff. The existing
+     * destination is replaced only after a complete, verified download.
+     * @param url The target URL to download
+     * @param dstFileName The local file name
+     * @param expectedMD5 The expected MD5 checksum
+     * @return The number of bytes in the verified download
+     */
+    public static long downloadFile(String url, String dstFileName, String expectedMD5) {
+        Path destination = Paths.get(dstFileName).toAbsolutePath();
+        Path temporary = null;
+        try {
+            Files.createDirectories(destination.getParent());
+            temporary = Files.createTempFile(destination.getParent(),
+                    destination.getFileName().toString() + ".", ".download");
+            IOException lastFailure = null;
+            for (int attempt = 1; attempt <= 5; attempt++) {
+                try {
+                    long transferred = downloadFile(url, temporary.toString());
+                    String actualMD5 = calculateMD5OfFile(temporary);
+                    if (!expectedMD5.equals(actualMD5)) {
+                        throw new IOException("Checksum mismatch: expected " + expectedMD5
+                                + ", received " + actualMD5);
+                    }
+                    try {
+                        Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE,
+                                StandardCopyOption.REPLACE_EXISTING);
+                    } catch (AtomicMoveNotSupportedException e) {
+                        Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    return transferred;
+                } catch (UncheckedIOException e) {
+                    lastFailure = e.getCause();
+                } catch (IOException e) {
+                    lastFailure = e;
+                }
+                if (attempt < 5) {
+                    System.err.println("WARNING: Download attempt " + attempt + "/5 for "
+                            + dstFileName + " failed: " + lastFailure.getMessage() + ". Retrying...");
+                    try {
+                        Thread.sleep(1000L << (attempt - 1));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException("ERROR: Download interrupted: " + dstFileName, e);
+                    }
+                }
+            }
+            throw new UncheckedIOException("ERROR: Failed to reliably download file after 5 attempts: "
+                    + dstFileName, lastFailure);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+        }
     }
 
     /**

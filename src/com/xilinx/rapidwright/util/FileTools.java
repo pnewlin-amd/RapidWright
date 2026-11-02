@@ -1140,22 +1140,9 @@ public class FileTools {
         String url = RAPIDWRIGHT_DATA_URL + getContainerName(fileName) + "/" +
                     md5;
         String dstFileName = getRapidWrightPath() + File.separator + fileName;
-        String downloadedMD5 = _downloadDataFile(url, dstFileName);
-        if (!md5.equals(downloadedMD5)) {
-            System.err.println("WARNING: Download validation of file " + fileName + " failed.  Trying again...");
-            downloadedMD5 = _downloadDataFile(url, dstFileName);
-            if (!md5.equals(downloadedMD5)) {
-                throw new RuntimeException("ERROR: Failed to reliably download file: " + fileName);
-            }
-        }
-        FileTools.writeStringToTextFile(downloadedMD5, dstFileName + MD5_DATA_FILE_SUFFIX);
-        return downloadedMD5;
-    }
-
-    private static String _downloadDataFile(String url, String dstFileName) {
-        Installer.downloadFile(url, dstFileName);
-        String downloadedMD5 = Installer.calculateMD5OfFile(dstFileName);
-        return downloadedMD5;
+        Installer.downloadFile(url, dstFileName, md5);
+        FileTools.writeStringToTextFile(md5, dstFileName + MD5_DATA_FILE_SUFFIX);
+        return md5;
     }
 
     /**
