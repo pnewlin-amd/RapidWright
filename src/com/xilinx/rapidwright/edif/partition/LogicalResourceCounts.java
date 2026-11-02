@@ -53,7 +53,7 @@ public final class LogicalResourceCounts {
                 if (type.matches("(RAMB|FIFO)18.*")) b = Math.addExact(b, n);
                 if (type.matches("(RAMB|FIFO)36.*")) b = Math.addExact(b, Math.multiplyExact(2, n));
                 if (type.matches("DSP(48(A1?|E[125]?)?|58C?|CPLX|FP32)")) d = Math.addExact(d, n);
-                if (type.matches("URAM288(_BASE)?")) u = Math.addExact(u, n);
+                if (type.matches("URAM288(E5)?(_BASE)?")) u = Math.addExact(u, n);
             }
             logicLuts = l; flipFlops = f; latches = a; lutRamPrimitives = r;
             shiftRegisterPrimitives = s; bram18Equivalent = b; dsp = d; uram = u;
@@ -139,7 +139,8 @@ public final class LogicalResourceCounts {
             return "R".equals(pin) || "S".equals(pin) || "CLR".equals(pin) || "PRE".equals(pin);
         }
         return (type.startsWith("RAMB") || type.startsWith("FIFO") || type.startsWith("URAM")
-                || type.startsWith("DSP")) && pin.startsWith("RST");
+                || type.startsWith("DSP")) && (pin.startsWith("RST")
+                || type.matches("RAMB(18|36)E5(_INT)?") && pin.matches("ARST_[AB](_[LU])?"));
     }
 
     public static void writeHistogram(Path output, Counts counts) throws IOException {

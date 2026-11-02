@@ -169,12 +169,12 @@ proc parse_used {report_file} {
       "CLB LUTs*" - "Slice LUTs*" { dict set result clb_luts $value }
       "LUT as Logic*" { dict set result lut_as_logic $value }
       "LUT as Memory*" { dict set result lut_as_memory $value }
-      "CLB Registers*" - "Slice Registers*" { dict set result registers $value }
+      "CLB Registers*" - "Slice Registers*" - "Registers" { dict set result registers $value }
       "Register as Flip Flop*" { dict set result flip_flops $value }
       "Register as Latch*" { dict set result latches $value }
       "Block RAM Tile*" { dict set result block_ram_tiles $value }
-      "DSPs*" { dict set result dsps $value }
-      "URAM*" { dict set result uram $value }
+      "DSPs*" - "DSP Slices*" { dict set result dsps $value }
+      "URAM" - {URAM\*} { dict set result uram $value }
     }
   }
   close $fp

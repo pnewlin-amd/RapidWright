@@ -208,4 +208,61 @@ public class TestPrimitiveTimingPolicy {
         Assertions.assertEquals(3, result.maxCrossings);
         Assertions.assertEquals(0, result.cycleNodeCount);
     }
+
+    @Test
+    void versalMemoryWritesAndSynchronousResetsHaveKnownCaptureBoundaries() {
+        for (String type : new String[] {"RAMB18E5", "RAMB36E5", "RAMB18E5_INT", "RAMB36E5_INT"}) {
+            for (String pin : new String[] {"DINADIN", "RSTRAMARSTRAM", "RSTREGARSTREG"}) {
+                HardwarePartitionGraph graph = through(type, pin, null, false);
+                Assertions.assertEquals(0, graph.opaquePrimitives, type + ":" + pin);
+                Assertions.assertEquals(1, analyze(graph, -1, 0, 1, 2).maxCrossings);
+            }
+            Assertions.assertEquals(2, analyze(through(type, "CASDINA", null, false), -1, 0, 1, 2).maxCrossings);
+        }
+        for (String pin : new String[] {"DIN_A", "RST_A", "RST_B"}) {
+            HardwarePartitionGraph graph = through("URAM288E5", pin, null, false);
+            Assertions.assertEquals(0, graph.opaquePrimitives);
+            Assertions.assertEquals(1, analyze(graph, -1, 0, 1, 2).maxCrossings);
+        }
+    }
+
+    @Test
+    void versalResetModesAndRegisterEnablesDoNotUseDefaultsForInvalidValues() {
+        EDIFNetlist netlist = EDIFTools.createNewNetlist("versal_controls", false);
+        for (String type : new String[] {"RAMB18E5_INT", "RAMB36E5_INT", "URAM288E5"}) {
+            EDIFCellInst primitive = netlist.getTopCell().createChildCellInst(type, cell(netlist, type, true));
+            String reset = type.startsWith("URAM") ? "RST_A" : "RSTREGARSTREG";
+            Assertions.assertEquals(PrimitiveTimingPolicy.CAPTURE, PrimitiveTimingPolicy.resetRoles(primitive, reset));
+            primitive.addProperty("RST_MODE_A", "ASYNC");
+            Assertions.assertEquals(0, PrimitiveTimingPolicy.resetRoles(primitive, reset));
+            primitive.addProperty("RST_MODE_A", "INVALID");
+            Assertions.assertFalse(PrimitiveTimingPolicy.validControlParameters(primitive));
+            Assertions.assertEquals(PrimitiveTimingPolicy.COMBINATIONAL, PrimitiveTimingPolicy.resetRoles(primitive, reset));
+            primitive.addProperty("RST_MODE_A", "SYNC");
+            if (type.startsWith("RAMB")) {
+                Assertions.assertEquals(0, PrimitiveTimingPolicy.resetRoles(primitive, "ARST_A"));
+                primitive.addProperty("DOA_REG", 0);
+                Assertions.assertEquals(0, PrimitiveTimingPolicy.resetRoles(primitive, reset));
+                primitive.addProperty("DOA_REG", 2);
+                Assertions.assertEquals(PrimitiveTimingPolicy.COMBINATIONAL, PrimitiveTimingPolicy.resetRoles(primitive, reset));
+            }
+        }
+    }
+
+    @Test
+    void versalInternal36KLowerAndUpperPinsPreserveCaptureRoles() {
+        for (String pin : new String[] {"ADDRARDADDRL", "ADDRARDADDRU", "ADDRBWRADDRL", "ADDRBWRADDRU",
+                "ENARDENL", "ENARDENU", "ENBWRENL", "REGCEAREGCEL", "REGCEBU", "ECCPIPECEL",
+                "RSTRAMARSTRAML", "RSTRAMARSTRAMU", "RSTRAMBL", "RSTRAMBU",
+                "RSTREGARSTREGL", "RSTREGARSTREGU", "RSTREGBL", "RSTREGBU"}) {
+            HardwarePartitionGraph graph = through("RAMB36E5_INT", pin, null, false);
+            Assertions.assertEquals(0, graph.opaquePrimitives, pin);
+            Assertions.assertEquals(1, analyze(graph, -1, 0, 1, 2).maxCrossings, pin);
+        }
+        for (String pin : new String[] {"ARST_A_L", "ARST_A_U", "ARST_B_L", "ARST_B_U"}) {
+            HardwarePartitionGraph graph = through("RAMB36E5_INT", pin, null, false);
+            Assertions.assertEquals(0, graph.opaquePrimitives, pin);
+            Assertions.assertEquals(1, analyze(graph, -1, 0, 1, 2).maxCrossings, pin);
+        }
+    }
 }

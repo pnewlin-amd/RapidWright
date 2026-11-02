@@ -41,8 +41,20 @@ class RequiredPresentation(unittest.TestCase):
         self.assertEqual(FRONTEND.resolve_logical_balance(None, 4, {}), (3, "automatic_capacity_first"))
         self.assertEqual(FRONTEND.resolve_logical_balance(.3, 4, {}), (.3, "explicit_user"))
         self.assertEqual(FRONTEND.resolve_search_balance(.2, .3, {"A": 100, "B": 100}), .3)
-        with self.assertRaisesRegex(ValueError, "at least"):
-            FRONTEND.resolve_search_balance(.2, .1, {"A": 100})
+        self.assertEqual(FRONTEND.resolve_search_balance(.2, .1, {"A": 100}), .1)
+        for invalid in (-.1, float("nan"), float("inf")):
+            with self.assertRaisesRegex(ValueError, "finite and nonnegative"):
+                FRONTEND.resolve_search_balance(.2, invalid, {"A": 100})
+
+    def test_tighter_estimate_search_preserves_native_goal_and_worker_cores(self):
+        state = self.fixture.execute("--search-balance", "0.1", "--balance", "0.2", "--threads", "4")
+        self.assertEqual(state["preferred_native_balance"], .2)
+        self.assertEqual(state["effective_solver_epsilon"], .1)
+        self.assertEqual(state["effective_refiner_scalar_balance"], .1)
+        self.assertTrue(self.fixture.partition_commands)
+        for command in self.fixture.partition_commands:
+            self.assertIn("-XX:ActiveProcessorCount=4", command)
+            self.assertEqual(command[command.index("--epsilon") + 1], "0.1")
 
     def test_renderer_failure_does_not_publish_accepted_mapping(self):
         def fail(*unused):

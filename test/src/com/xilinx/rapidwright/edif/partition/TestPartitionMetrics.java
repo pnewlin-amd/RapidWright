@@ -73,6 +73,20 @@ public class TestPartitionMetrics {
     }
 
     @Test
+    public void versalBlockMemoryCensusKeepsBramUnitsAndUramCountsSeparate() {
+        EDIFNetlist netlist = EDIFTools.createNewNetlist("versal_memory");
+        for (String type : Arrays.asList("RAMB18E5_INT", "RAMB36E5_INT", "URAM288E5")) {
+            netlist.getTopCell().createChildCellInst(type, primitive(netlist, type));
+        }
+        netlist.getTopCell().createChildCellInst("custom", new EDIFCell(netlist.getWorkLibrary(), "URAM288E5"));
+        LogicalResourceCounts.Counts counts = new LogicalResourceCounts().count(netlist);
+        Assertions.assertEquals(3, counts.bram18Equivalent);
+        Assertions.assertEquals(1, counts.uram);
+        Assertions.assertEquals(0, counts.logicLuts);
+        Assertions.assertEquals(4, counts.primitiveCount());
+    }
+
+    @Test
     public void legacyLutCountingRequiresHdiPrimitiveMetadata() {
         EDIFNetlist netlist = EDIFTools.createNewNetlist("trusted_luts");
         netlist.getTopCell().createChildCellInst("real", primitive(netlist, "LUT1"));

@@ -176,5 +176,4 @@ def search_balance(preferred, requested=None):
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0):
             raise ValueError("Finite nonnegative " + name + " required")
     result = max(0.30, preferred) if requested is None else requested
-    if result < preferred: raise ValueError("Search balance must be at least the preferred soft balance target")
     return result

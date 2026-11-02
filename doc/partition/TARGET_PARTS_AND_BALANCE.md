@@ -31,6 +31,14 @@ and does not include later platform wrapper or transport resource overhead.
 AMD's [utilization guidance](https://docs.amd.com/r/en-US/ug949-vivado-design-methodology/Lower-Device-Utilization)
 also warns that difficult congestion can require lower utilization.
 
+Versal utilization reports use `Registers`, `DSP Slices` and `URAM` labels.
+The native resource parser accepts these labels and the literal `URAM*`
+footnote form without treating `URAM Imux registers` as UltraRAM usage.
+Logical resource counts recognize `URAM288E5`. The primitive timing policy
+recognizes `RAMB18E5`, `RAMB36E5`, their `_INT` forms and Versal UltraRAM,
+including reset modes, output-register enables and the lower/upper pin names
+of `RAMB36E5_INT`. These rules apply to trusted HDI primitives.
+
 For equal devices, reported imbalance is `max(L)/mean(L)-1`. For heterogeneous
 devices, the selection measure is `max(L/C)/mean(L/C)-1`, whereC is each
 physical device's native LUT capacity. Raw subset imbalance is also retained.
@@ -52,6 +60,14 @@ candidate receives a recorded limitation and may be kept if no preferable
 candidate exists; this never waives a hard LUT cap. Every requested FPGA must
 contain useful nonconstant logic. Constants and clock infrastructure cannot
 satisfy that requirement.
+
+An explicit estimated search limit may be tighter than the preferred native
+goal. For example, `--balance 0.20 --search-balance 0.10 --logical-balance 0.10`
+leaves headroom for differences between estimated weights and Vivado's
+measured CLB LUT usage. The native goal remains 20%; measured capacity and
+balance fields retain their original meaning. Finite nonnegative explicit
+limits are required. Java's active processor count follows `--threads`, so
+parallel netlist processing honors the worker's requested core count.
 
 The [Mt-KaHyPar1.6.2 README](https://raw.githubusercontent.com/kahypar/mt-kahypar/v1.6.2/README.md)
 documents its relative imbalance and individual part-weight constraints.

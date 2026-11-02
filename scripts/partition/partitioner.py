@@ -719,8 +719,8 @@ def resolve_logical_balance(requested, k, caps):
 
 def resolve_search_balance(preferred, requested, capacities):
     if requested is not None:
-        if requested < preferred:
-            raise ValueError("Search balance must be at least the preferred soft balance target")
+        if not math.isfinite(requested) or requested < 0:
+            raise ValueError("Search balance must be finite and nonnegative")
         return requested
     # The solver uses capacity-proportional scalar targets. This upper bound
     # permits the whole scalar load on even the smallest target; actual native
@@ -944,6 +944,7 @@ def execute(args):
         (out / "engine_manifest.json").write_text(json.dumps(engine_hashes, indent=2))
         state["engine_manifest_sha256"] = sha256(out / "engine_manifest.json")
         java_base = [java, "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED", f"-Xmx{args.heap}",
+                     f"-XX:ActiveProcessorCount={args.threads}",
                      "-cp", str(engine) + os.pathsep + str(REPO / "jars/*")]
         if args.source_checkpoint and args.native_primitives:
             if source.suffix.lower() == ".dcp":

@@ -18,6 +18,27 @@ public final class PrimitiveTimingPolicy {
 
     private PrimitiveTimingPolicy() { }
 
+    private static boolean isBram(String type) {
+        return type.matches("RAMB(18|36)(E[12]|E5(_INT)?)");
+    }
+
+    private static boolean isVersalBram(String type) {
+        return type.matches("RAMB(18|36)E5(_INT)?");
+    }
+
+    private static boolean isUram(String type) {
+        return type.matches("URAM288(E5)?(_BASE)?");
+    }
+
+    private static String bramPin(String type, String pin) {
+        if (!"RAMB36E5_INT".equals(type)) return pin;
+        if (pin.matches("ARST_[AB]_[LU]")) return pin.substring(0, pin.length() - 2);
+        if (pin.matches("(ADDRARDADDR|ADDRBWRADDR|CASDOMUX[AB]|CASDOMUXEN_[AB]|CASOREGIMUX[AB]|CASOREGIMUXEN_[AB]|ECCPIPECE|ENARDEN|ENBWREN|REGCEAREGCE|REGCEB|RSTRAMARSTRAM|RSTRAMB|RSTREGARSTREG|RSTREGB|SLEEP)[LU]")) {
+            return pin.substring(0, pin.length() - 1);
+        }
+        return pin;
+    }
+
     private static boolean trusted(EDIFHierCellInst primitive) {
         return primitive.getCellType().getLibrary().isHDIPrimitivesLibrary();
     }
@@ -32,13 +53,13 @@ public final class PrimitiveTimingPolicy {
         if (!trusted(primitive)) return null;
         String type = primitive.getCellType().getName();
         boolean dsp = type.matches("DSP48E[12]");
-        boolean bram = type.matches("RAMB(18|36)E[12]");
+        boolean bram = isBram(type);
         boolean two = "AREG".equals(key) || "BREG".equals(key);
         boolean recognized = dsp && key.matches("AREG|BREG|CREG|DREG|ADREG|ALUMODEREG|INMODEREG|OPMODEREG|CARRYINREG|CARRYINSELREG|MREG|PREG")
                 || bram && key.matches("DOA_REG|DOB_REG");
         if (!recognized) return null;
         EDIFPropertyValue property = primitive.getProperty(key);
-        if (property == null) return dsp || type.endsWith("E2") ? 1 : 0;
+        if (property == null) return dsp || !type.endsWith("E1") ? 1 : 0;
         try {
             String literal = property.getValue().trim();
             if (!literal.matches("[+-]?[0-9]+")) return null;
@@ -48,7 +69,9 @@ public final class PrimitiveTimingPolicy {
     }
 
     private static String resetMode(EDIFCellInst primitive, char port) {
-        if (!trusted(primitive) || !primitive.getCellType().getName().matches("URAM288(_BASE)?")) return null;
+        if (!trusted(primitive)) return null;
+        String type = primitive.getCellType().getName();
+        if (!isUram(type) && !isVersalBram(type)) return null;
         EDIFPropertyValue property = primitive.getProperty("RST_MODE_" + port);
         String value = property == null ? "SYNC" : property.getValue();
         return "SYNC".equals(value) || "ASYNC".equals(value) ? value : null;
@@ -58,9 +81,9 @@ public final class PrimitiveTimingPolicy {
         if (!trusted(primitive)) return false;
         String type = primitive.getCellType().getName();
         String[] keys = type.matches("DSP48E[12]") ? new String[] {"AREG", "BREG", "CREG", "DREG", "ADREG", "ALUMODEREG", "INMODEREG", "OPMODEREG", "CARRYINREG", "CARRYINSELREG", "MREG", "PREG"}
-                : type.matches("RAMB(18|36)E[12]") ? new String[] {"DOA_REG", "DOB_REG"} : new String[0];
+                : isBram(type) ? new String[] {"DOA_REG", "DOB_REG"} : new String[0];
         for (String key : keys) if (primitive.getProperty(key) != null && registerParameter(primitive, key) == null) return false;
-        if (type.matches("URAM288(_BASE)?")) for (char port : new char[] {'A', 'B'}) {
+        if (isUram(type) || isVersalBram(type)) for (char port : new char[] {'A', 'B'}) {
             if (primitive.getProperty("RST_MODE_" + port) != null && resetMode(primitive, port) == null) return false;
         }
         return true;
@@ -71,17 +94,24 @@ public final class PrimitiveTimingPolicy {
     static int resetRoles(EDIFCellInst primitive, String pin) {
         if (!trusted(primitive) || !validControlParameters(primitive)) return COMBINATIONAL;
         String type = primitive.getCellType().getName();
+        pin = bramPin(type, pin);
         if ("FDRE".equals(type) && "R".equals(pin) || "FDSE".equals(type) && "S".equals(pin)) return CAPTURE;
         if (("FDCE".equals(type) || "LDCE".equals(type)) && "CLR".equals(pin)
                 || ("FDPE".equals(type) || "LDPE".equals(type)) && "PRE".equals(pin)) return 0;
-        if (type.matches("RAMB(18|36)E[12]")) {
+        if (isBram(type)) {
+            if (isVersalBram(type)) {
+                if (pin.matches("ARST_[AB]")) return 0;
+                String mode = resetMode(primitive, pin.endsWith("B") ? 'B' : 'A');
+                if (mode == null) return COMBINATIONAL;
+                if ("ASYNC".equals(mode)) return 0;
+            }
             if ("RSTRAMARSTRAM".equals(pin) || "RSTRAMB".equals(pin)) return CAPTURE;
             if ("RSTREGARSTREG".equals(pin) || "RSTREGB".equals(pin)) {
                 Integer enabled = registerParameter(primitive, "RSTREGB".equals(pin) ? "DOB_REG" : "DOA_REG");
                 return enabled == null ? COMBINATIONAL : enabled == 1 ? CAPTURE : 0;
             }
         }
-        if (type.matches("URAM288(_BASE)?") && pin.matches("RST_[AB]")) {
+        if (isUram(type) && pin.matches("RST_[AB]")) {
             String mode = resetMode(primitive, pin.charAt(pin.length() - 1));
             return mode == null ? COMBINATIONAL : "SYNC".equals(mode) ? CAPTURE : 0;
         }
@@ -118,11 +148,13 @@ public final class PrimitiveTimingPolicy {
     static boolean resetPin(EDIFCellInst primitive, String pin) {
         if (!trusted(primitive)) return false;
         String type = primitive.getCellType().getName();
+        pin = bramPin(type, pin);
         return "FDRE".equals(type) && "R".equals(pin) || "FDSE".equals(type) && "S".equals(pin)
                 || ("FDCE".equals(type) || "LDCE".equals(type)) && "CLR".equals(pin)
                 || ("FDPE".equals(type) || "LDPE".equals(type)) && "PRE".equals(pin)
-                || type.matches("RAMB(18|36)E[12]") && pin.matches("RSTRAMARSTRAM|RSTRAMB|RSTREGARSTREG|RSTREGB")
-                || type.matches("URAM288(_BASE)?") && pin.matches("RST_[AB]")
+                || (isBram(type) && pin.matches("RSTRAMARSTRAM|RSTRAMB|RSTREGARSTREG|RSTREGB")
+                || isVersalBram(type) && pin.matches("ARST_[AB]"))
+                || isUram(type) && pin.matches("RST_[AB]")
                 || type.matches("DSP48E[12]") && pin.matches("RSTA|RSTB|RSTC|RSTD|RSTALUMODE|RSTINMODE|RSTCTRL|RSTALLCARRYIN|RSTM|RSTP");
     }
 
@@ -153,8 +185,8 @@ public final class PrimitiveTimingPolicy {
         if (!trusted(primitive)) return false;
         String type = primitive.getCellType().getName();
         if (!type.startsWith("RAM") && !type.startsWith("SRL") && !type.startsWith("URAM")) return false;
-        if (type.startsWith("RAMB") && !type.matches("RAMB(18|36)E[12]")) return false;
-        if (type.startsWith("URAM") && !type.matches("URAM288(_BASE)?")) return false;
+        if (type.startsWith("RAMB") && !isBram(type)) return false;
+        if (type.startsWith("URAM") && !isUram(type)) return false;
         return LogicalResourceCounts.isShiftRegister(type) || LogicalResourceCounts.isLutRam(type)
                 || type.matches("RAM[DS](32(M64)?|64E[15]?)")
                 || "RAM64X8SW".equals(type) || "RAM32X16DR8".equals(type)
@@ -177,6 +209,7 @@ public final class PrimitiveTimingPolicy {
     static int inputRoles(EDIFHierCellInst primitive, String pin) {
         if (!hasWriteCapture(primitive)) return COMBINATIONAL;
         String type = primitive.getCellType().getName();
+        pin = bramPin(type, pin);
         if ("CLK".equals(pin) || "WCLK".equals(pin)) return 0;
         if (type.startsWith("RAMB")) {
             // Cascades may bypass storage; ordinary address, write and enable
