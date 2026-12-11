@@ -22,3 +22,10 @@ They are shared with the dedicated Codex project in `doc/partition`.
 For claims about quality or coverage, start with the
 [capability and evidence guide](../../../doc/partition/CAPABILITIES_AND_EVIDENCE.md),
 then use the linked measurement for the design in question.
+
+For repeatability questions, lead with `--partition-preset deterministic --seed 1 --threads 4`
+and consult the [repeatability checks](../../../doc/partition/REPEATABILITY_CHECK.md).
+State which inputs stayed fixed, how many independent runs were compared and
+whether they compared published mapping bytes or solver assignments. A timing
+sample can stay enabled. Evidence from one host cannot establish a guarantee
+across machines or software versions.

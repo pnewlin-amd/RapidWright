@@ -539,8 +539,9 @@ by `#input_sha256=...`. Estimates do not certify packed area.
 The multithreaded default can produce different assignments with the same
 seed. `--partition-preset deterministic` opts into v1.6.2's deterministic
 preset. Record preset, threads, seeds, effort, frontier and alternatives.
-The [repeatability experiment](REPEATABILITY_CHECK.md) gives a tested command
-and compares final mapping hashes across repeated runs.
+The [repeatability guide](REPEATABILITY_CHECK.md) gives tested switches,
+records which designs repeated, and includes a [read-only comparison tool](evidence/check_repeated_mappings.py)
+for independently generated output folders.
 Relaxing balance enlarges the feasible set, but a finite heuristic may still
 find a worse mapping. Different anchors/effort do not isolate one option's
 causal effect.

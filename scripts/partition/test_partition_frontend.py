@@ -32,6 +32,26 @@ class CommandHelp(unittest.TestCase):
         self.assertIn("10%", help_text)
 
 
+class DeterministicPreset(unittest.TestCase):
+    def test_fixed_hierarchy_cannot_silently_switch_the_solver_preset(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            rules = output / "fixed.txt"
+            rules.write_text("dut/control FPGA_A\n")
+            run = output / "run"
+            args = FRONTEND.parser().parse_args([
+                "--input", "synth.dcp", "--system-topology", "board.json",
+                "--partition-preset", "deterministic", "--mapping-constraints", str(rules),
+                "--output", str(run),
+            ])
+            with self.assertRaisesRegex(ValueError, "deterministic cannot use --mapping-constraints"):
+                FRONTEND.execute(args)
+            status = json.loads((run / "STATUS.json").read_text())
+            self.assertEqual("FAIL", status["status"])
+            self.assertEqual([], status["candidates"])
+            self.assertFalse((run / "mapping.txt").exists())
+
+
 class TopologyContract(unittest.TestCase):
     def test_twenty_eight_fpga_labels_and_nonuniform_caps(self):
         WORK.joinpath("test_tmp").mkdir(parents=True, exist_ok=True)

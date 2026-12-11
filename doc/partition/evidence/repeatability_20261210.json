@@ -1,0 +1,705 @@
+{
+  "experiment_date": "2026-12-10",
+  "runtime_commit": "94a8118c468faeebdb70456c2852de1262779410",
+  "scope": "Independent frontend processes on one Windows host, with Mt-KaHyPar under Ubuntu WSL. Mapping bytes compared directly. Hashes of logs identify individual trials. The digest of raw assignments hashes newline-terminated per-start hex SHA-256 values in round and seed order.",
+  "tools": {
+    "java": "21.0.1",
+    "vivado": "2025.1",
+    "python": "3.13.3",
+    "mt_kahypar": "1.6.2",
+    "mt_kahypar_executable_sha256": "d510f5ac0fe407b536fe2906086a4588535b5a8a3799035bc7a9664d07cde2cf",
+    "python_hash_seed": "0"
+  },
+  "groups": {
+    "opentitan_j4": {
+      "input_file": "synth.dcp",
+      "input_sha256": "bad3c31ed88515a4269c7d378463b3fc31322341856079aba0434ec2bea2658b",
+      "board_file": "j4_board_topology.json",
+      "board_sha256": "6f393e7eee76cbf20cd96e46f52c8c0a34be2365c7222aa6cf7abfe87c7e1b83",
+      "target_graph_sha256": "b8a7099327cdefae84801c6f37374c794417239c551e8990bedc444e76b8e211",
+      "part_or_board_companion_sha256": null,
+      "frontend_sha256": "be97f60bbe2296778d1002fcf359294622dc2fa8be98681557ddf03cd42c4916",
+      "engine_manifest_sha256": "42ba44b7abf1df223bf94592cc5cbc29d324ff7246738c27f980e15ee363d9b6",
+      "switches": {
+        "fpga-count": "4",
+        "target-part": "VP1902",
+        "partition-preset": "deterministic",
+        "threads": "4",
+        "seed": "1",
+        "quality": "fast",
+        "iterations": "1",
+        "starts": "2",
+        "refine-passes": "1",
+        "timing": "required",
+        "timing-max-paths": "1000",
+        "native-session": "off",
+        "heap": "16G"
+      },
+      "threads_and_seeds_verified_in_solver_logs": true,
+      "actual_seed_sequence": [
+        1,
+        2
+      ],
+      "full_raw_mapping_bytes_identical": true,
+      "distinct_mapping_files": 1,
+      "within_group_raw_solver_assignments_equal_per_seed_and_round": true,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "a3f5ac51773d6bf4bc05426939e2891d5aa12fb3bbc9ef615d69fd74269a972b",
+          "bytes": 429174,
+          "mapping_records": 4018,
+          "functional_leaves": 427171,
+          "useful_logic_by_fpga": {
+            "FPGA_D": 112851,
+            "FPGA_C": 91639,
+            "FPGA_B": 121707,
+            "FPGA_A": 100974
+          },
+          "native_luts": {
+            "FPGA_A": 61159,
+            "FPGA_B": 51908,
+            "FPGA_C": 57912,
+            "FPGA_D": 59711
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 1000,
+          "solver_log_sha256": [
+            "73b2406cb85f95c6eef0b6be0aadddb4ec650bc6c1ef0c15e68ac1b72c9ea297"
+          ],
+          "ordered_raw_assignment_hashes_digest": "2acc533ea8c1684ed17a250d23afaa2d9b38075211ca066fda5b3a373176d48a"
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "a3f5ac51773d6bf4bc05426939e2891d5aa12fb3bbc9ef615d69fd74269a972b",
+          "bytes": 429174,
+          "mapping_records": 4018,
+          "functional_leaves": 427171,
+          "useful_logic_by_fpga": {
+            "FPGA_D": 112851,
+            "FPGA_C": 91639,
+            "FPGA_B": 121707,
+            "FPGA_A": 100974
+          },
+          "native_luts": {
+            "FPGA_A": 61159,
+            "FPGA_B": 51908,
+            "FPGA_C": 57912,
+            "FPGA_D": 59711
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 1000,
+          "solver_log_sha256": [
+            "519ab1da854be8044a508e9bfc546145902571da5e795fb036557fc11fc5cc03"
+          ],
+          "ordered_raw_assignment_hashes_digest": "2acc533ea8c1684ed17a250d23afaa2d9b38075211ca066fda5b3a373176d48a"
+        }
+      ]
+    },
+    "sha256_j4": {
+      "input_file": "sha256_farm.dcp",
+      "input_sha256": "9079a8f85470c1d1352daa9bee3ceb07d6bde7cf863e2d81c1aefad44612aa95",
+      "board_file": "j4_board_topology.json",
+      "board_sha256": "6f393e7eee76cbf20cd96e46f52c8c0a34be2365c7222aa6cf7abfe87c7e1b83",
+      "target_graph_sha256": "283769d8f5d4bbfe2299e491c060893fc11b71e6fc2b0aac29338e97ec45ac53",
+      "part_or_board_companion_sha256": "25db82ebe61166d1d1998042eaa07ad9c843238119e5dd6e16e70695249afcd4",
+      "frontend_sha256": "be97f60bbe2296778d1002fcf359294622dc2fa8be98681557ddf03cd42c4916",
+      "engine_manifest_sha256": "42ba44b7abf1df223bf94592cc5cbc29d324ff7246738c27f980e15ee363d9b6",
+      "switches": {
+        "fpga-count": "3",
+        "target-part": "VP1902",
+        "partition-preset": "deterministic",
+        "threads": "4",
+        "seed": "1",
+        "quality": "balanced",
+        "iterations": "3",
+        "starts": "3",
+        "refine-passes": "3",
+        "timing": "required",
+        "native-session": "off",
+        "heap": "8G"
+      },
+      "threads_and_seeds_verified_in_solver_logs": true,
+      "actual_seed_sequence": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "full_raw_mapping_bytes_identical": true,
+      "distinct_mapping_files": 1,
+      "within_group_raw_solver_assignments_equal_per_seed_and_round": true,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "0fb6d386eecb31d4cebeeec8b7ee094f27addc31efed6b7a1a1125f749cb966d",
+          "bytes": 682,
+          "mapping_records": 14,
+          "functional_leaves": 13895,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 6,
+            "FPGA_B": 13882,
+            "FPGA_A": 7
+          },
+          "native_luts": {
+            "FPGA_A": 7,
+            "FPGA_B": 6479,
+            "FPGA_C": 6
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 1000,
+          "solver_log_sha256": [
+            "f898bab6d87035acac210f623a7bc8fbc9e5423b649c4116ea8b27766addba7f",
+            "29dadb85b11fcfe702be641cfd62e14452f8c3a736ebe2c61d16fecbca3fb5bb",
+            "d68e9cad62897a31477f8e5b7812bd14fe248d09c5f703e4591aa845699ba225"
+          ],
+          "ordered_raw_assignment_hashes_digest": "4ac46a4bda80110fcb95c79b5a098221480d8dcb5b2322bddb1a18167de1c462"
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "0fb6d386eecb31d4cebeeec8b7ee094f27addc31efed6b7a1a1125f749cb966d",
+          "bytes": 682,
+          "mapping_records": 14,
+          "functional_leaves": 13895,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 6,
+            "FPGA_B": 13882,
+            "FPGA_A": 7
+          },
+          "native_luts": {
+            "FPGA_A": 7,
+            "FPGA_B": 6479,
+            "FPGA_C": 6
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 1000,
+          "solver_log_sha256": [
+            "3a26da426028d7f4e23521dc6af722423db454fa14f1d37ab8a1dffb2d6bf19f",
+            "15b8b3f927b14a71d47761a6c8dfa20d818e4ac47205bd6a06d9a60bda45e44a",
+            "ce1dc00c1346641ca66330a82dd18c7f945134f3596568adcb7ea6e911223081"
+          ],
+          "ordered_raw_assignment_hashes_digest": "4ac46a4bda80110fcb95c79b5a098221480d8dcb5b2322bddb1a18167de1c462"
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "0fb6d386eecb31d4cebeeec8b7ee094f27addc31efed6b7a1a1125f749cb966d",
+          "bytes": 682,
+          "mapping_records": 14,
+          "functional_leaves": 13895,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 6,
+            "FPGA_B": 13882,
+            "FPGA_A": 7
+          },
+          "native_luts": {
+            "FPGA_A": 7,
+            "FPGA_B": 6479,
+            "FPGA_C": 6
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 1000,
+          "solver_log_sha256": [
+            "fa88379a4274986c893c7beced25b92d2be92e60be618cb47890443a58809013",
+            "7aa0319d5dc3ebf51d647664d7f1ade53c2fc6abb207e67aca39609aee430422",
+            "40fbfc4334aa6eee9e9a351dd4309653ee19b609f585e8a77dff846d705f507d"
+          ],
+          "ordered_raw_assignment_hashes_digest": "4ac46a4bda80110fcb95c79b5a098221480d8dcb5b2322bddb1a18167de1c462"
+        }
+      ],
+      "all_match_november_mapping_bytes": true
+    },
+    "picorv32_chain": {
+      "input_file": "partition_mapped.dcp",
+      "input_sha256": "b1fa1bf3d7e3284bb6135865a417583ad69365f00c920638e0c9f7201d21e466",
+      "board_file": "chain3.json",
+      "board_sha256": "f64418d65417d210c74f2fb5ae7157d02d03dc4bd6e0c1c0ca709acb1080f7ae",
+      "target_graph_sha256": "d4b4b776c2818a83680794e54b077c7880abf95dbf542db30bf50999a9cfdb4e",
+      "part_or_board_companion_sha256": null,
+      "frontend_sha256": "be97f60bbe2296778d1002fcf359294622dc2fa8be98681557ddf03cd42c4916",
+      "engine_manifest_sha256": "42ba44b7abf1df223bf94592cc5cbc29d324ff7246738c27f980e15ee363d9b6",
+      "switches": {
+        "fpga-count": "3",
+        "target-part": "VP1902",
+        "partition-preset": "deterministic",
+        "threads": "4",
+        "seed": "1",
+        "quality": "balanced",
+        "iterations": "2",
+        "starts": "2",
+        "refine-passes": "3",
+        "timing": "off",
+        "native-session": "off",
+        "heap": "8G",
+        "search-balance": "0.70",
+        "logical-balance": "0.70"
+      },
+      "threads_and_seeds_verified_in_solver_logs": true,
+      "actual_seed_sequence": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "full_raw_mapping_bytes_identical": true,
+      "distinct_mapping_files": 1,
+      "within_group_raw_solver_assignments_equal_per_seed_and_round": true,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "c9a640c05b5413eeb1d5edaa49c3e68bc8847a4b6320e94ad6f561bd151de286",
+          "bytes": 44016,
+          "mapping_records": 673,
+          "functional_leaves": 15136,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 3279,
+            "FPGA_B": 8564,
+            "FPGA_A": 3293
+          },
+          "native_luts": {
+            "FPGA_A": 1953,
+            "FPGA_B": 4698,
+            "FPGA_C": 1941
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 0,
+          "solver_log_sha256": [
+            "f85ac4e90cf36164c3f087af1c7a1d9e20f5ed1fb61d7227ef0a293e4f31f605",
+            "20a82992011095a10842839d4d6505206640ed6013f39e2f594b68b3d9a618fd"
+          ],
+          "ordered_raw_assignment_hashes_digest": "9607ccae239106c699ac003f0283711b822baf65c94bae9e6633e980777fbc43"
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "c9a640c05b5413eeb1d5edaa49c3e68bc8847a4b6320e94ad6f561bd151de286",
+          "bytes": 44016,
+          "mapping_records": 673,
+          "functional_leaves": 15136,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 3279,
+            "FPGA_B": 8564,
+            "FPGA_A": 3293
+          },
+          "native_luts": {
+            "FPGA_A": 1953,
+            "FPGA_B": 4698,
+            "FPGA_C": 1941
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 0,
+          "solver_log_sha256": [
+            "935c5d22dbcee804bc2a2aa57cfb179296c28871bbce6558b6ddb50980917b57",
+            "7e8c1f6192163e87d0c5347c27f0808433418f84cc56d971d3934149dc68b032"
+          ],
+          "ordered_raw_assignment_hashes_digest": "9607ccae239106c699ac003f0283711b822baf65c94bae9e6633e980777fbc43"
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "c9a640c05b5413eeb1d5edaa49c3e68bc8847a4b6320e94ad6f561bd151de286",
+          "bytes": 44016,
+          "mapping_records": 673,
+          "functional_leaves": 15136,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 3279,
+            "FPGA_B": 8564,
+            "FPGA_A": 3293
+          },
+          "native_luts": {
+            "FPGA_A": 1953,
+            "FPGA_B": 4698,
+            "FPGA_C": 1941
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 0,
+          "solver_log_sha256": [
+            "9cbc653cbbd98af7f4f50601991e65792804fd9f343d4fba3adfaa7c715330be",
+            "7a91b3e71678ae069d255e515220e308d8d74b41e9703494c5b24d4141951a34"
+          ],
+          "ordered_raw_assignment_hashes_digest": "9607ccae239106c699ac003f0283711b822baf65c94bae9e6633e980777fbc43"
+        }
+      ]
+    },
+    "picorv32_chain_control": {
+      "input_file": "partition_mapped.dcp",
+      "input_sha256": "b1fa1bf3d7e3284bb6135865a417583ad69365f00c920638e0c9f7201d21e466",
+      "board_file": "chain3.json",
+      "board_sha256": "f64418d65417d210c74f2fb5ae7157d02d03dc4bd6e0c1c0ca709acb1080f7ae",
+      "target_graph_sha256": "d4b4b776c2818a83680794e54b077c7880abf95dbf542db30bf50999a9cfdb4e",
+      "part_or_board_companion_sha256": null,
+      "frontend_sha256": "be97f60bbe2296778d1002fcf359294622dc2fa8be98681557ddf03cd42c4916",
+      "engine_manifest_sha256": "42ba44b7abf1df223bf94592cc5cbc29d324ff7246738c27f980e15ee363d9b6",
+      "switches": {
+        "fpga-count": "3",
+        "target-part": "VP1902",
+        "partition-preset": "default",
+        "threads": "4",
+        "seed": "1",
+        "quality": "balanced",
+        "iterations": "2",
+        "starts": "2",
+        "refine-passes": "3",
+        "timing": "off",
+        "native-session": "off",
+        "heap": "8G",
+        "search-balance": "0.70",
+        "logical-balance": "0.70"
+      },
+      "threads_and_seeds_verified_in_solver_logs": true,
+      "actual_seed_sequence": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "full_raw_mapping_bytes_identical": false,
+      "distinct_mapping_files": 3,
+      "within_group_raw_solver_assignments_equal_per_seed_and_round": false,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "f846ea067632919dcb0a87da48991c0fe451f0716a7090a2cf10de92598cae5e",
+          "bytes": 43820,
+          "mapping_records": 670,
+          "functional_leaves": 15136,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 3295,
+            "FPGA_B": 8561,
+            "FPGA_A": 3280
+          },
+          "native_luts": {
+            "FPGA_A": 1943,
+            "FPGA_B": 4698,
+            "FPGA_C": 1952
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 1,
+          "timing_paths_consumed": 0,
+          "solver_log_sha256": [
+            "d5c4a25132d0e688ff5f8da828155d05c4a931be3688df19a90f9c6ae6a6ca2f",
+            "ae8db7486cb7ee275f4eac05932e600918784e041a790b613c85c5ff698ac0f4"
+          ],
+          "ordered_raw_assignment_hashes_digest": "f675b38fcb5e432962daf7153d1aa80ae1399c4beb1dcbdd14a48b4c8287f60b"
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "6d03f3d889191f00c2539ce7782e1d99b37f65c886fa9f282f469121d4ede664",
+          "bytes": 43606,
+          "mapping_records": 667,
+          "functional_leaves": 15136,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 3280,
+            "FPGA_B": 8557,
+            "FPGA_A": 3299
+          },
+          "native_luts": {
+            "FPGA_A": 1954,
+            "FPGA_B": 4696,
+            "FPGA_C": 1943
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 0,
+          "solver_log_sha256": [
+            "b2bd44a0337374cb983f829b71d2a74fbeefcaaac0ff7f31c3368a2274cc007e",
+            "812ab37d00f8db5f0a11970db1cdf079c597908800adb8d6c4628fbac00317e8"
+          ],
+          "ordered_raw_assignment_hashes_digest": "5b047bc831337a96af224a125c728c77ed2525400779353742bb876ffc62fc12"
+        },
+        {
+          "run": 3,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "8ee1227487839ec172cf7c0087a3c30848d97e3ae1d0bb2b56a006d93c02df5a",
+          "bytes": 43555,
+          "mapping_records": 666,
+          "functional_leaves": 15136,
+          "useful_logic_by_fpga": {
+            "FPGA_C": 3302,
+            "FPGA_B": 8555,
+            "FPGA_A": 3279
+          },
+          "native_luts": {
+            "FPGA_A": 1942,
+            "FPGA_B": 4696,
+            "FPGA_C": 1957
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 0,
+          "solver_log_sha256": [
+            "c6aab5b29d2d4c5b2a37b035fa944094ed72cf15bf9ccedb2932ef30ab6ba93a",
+            "6e6d5a0f46aecef86e5942eb579dfacbdb6e0723c680b1ccdda27e236db5a0af"
+          ],
+          "ordered_raw_assignment_hashes_digest": "53b323735e2d9410ff46dbf6d3f94bcf6743c63efe7c6d1b92be19b36bd1deb8"
+        }
+      ]
+    },
+    "registered_pipeline_edif_j4": {
+      "input_file": "post_synth.edf",
+      "input_sha256": "932ec12483928354a3392bde2e185f307ee5c8544c209faa8f828445d070f49a",
+      "board_file": "j4_board_topology.json",
+      "board_sha256": "6f393e7eee76cbf20cd96e46f52c8c0a34be2365c7222aa6cf7abfe87c7e1b83",
+      "target_graph_sha256": "81cbe6e83afb0c4b396c376a11ce80bc5e221d12b6c8992712e00efac17c3704",
+      "part_or_board_companion_sha256": null,
+      "frontend_sha256": "be97f60bbe2296778d1002fcf359294622dc2fa8be98681557ddf03cd42c4916",
+      "engine_manifest_sha256": "42ba44b7abf1df223bf94592cc5cbc29d324ff7246738c27f980e15ee363d9b6",
+      "switches": {
+        "fpga-count": "2",
+        "target-part": "VP1902",
+        "partition-preset": "deterministic",
+        "threads": "2",
+        "seed": "37",
+        "quality": "balanced",
+        "iterations": "2",
+        "starts": "2",
+        "refine-passes": "2",
+        "timing": "off",
+        "native-session": "off",
+        "heap": "8G",
+        "part": "xc7a35tcpg236-1"
+      },
+      "threads_and_seeds_verified_in_solver_logs": true,
+      "actual_seed_sequence": [
+        37,
+        38,
+        39,
+        40
+      ],
+      "full_raw_mapping_bytes_identical": true,
+      "distinct_mapping_files": 1,
+      "within_group_raw_solver_assignments_equal_per_seed_and_round": true,
+      "runs": [
+        {
+          "run": 1,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "c66ce530c5e06d05005176fedfb8c29170346cd70fb616ac37882de942a48299",
+          "bytes": 72,
+          "mapping_records": 2,
+          "functional_leaves": 624,
+          "useful_logic_by_fpga": {
+            "FPGA_B": 1,
+            "FPGA_A": 623
+          },
+          "native_luts": {
+            "FPGA_A": 303,
+            "FPGA_B": 1
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 0,
+          "solver_log_sha256": [
+            "557438f658859d2f1be0f1469b6e5bc7f8bbfa6dd70ed8dce78fe76178d31a78",
+            "08b2371aea4fe269b3f5580ba23a154d533bb90ef4d8ecf7a88c158a1f2a1342"
+          ],
+          "ordered_raw_assignment_hashes_digest": "0c55e3957b1b2ed92024b0bbc1be3b5a8056be1375a46fbd3a018f48055fbe6e"
+        },
+        {
+          "run": 2,
+          "exit_code": 0,
+          "status": "PASS",
+          "mapping_sha256": "c66ce530c5e06d05005176fedfb8c29170346cd70fb616ac37882de942a48299",
+          "bytes": 72,
+          "mapping_records": 2,
+          "functional_leaves": 624,
+          "useful_logic_by_fpga": {
+            "FPGA_B": 1,
+            "FPGA_A": 623
+          },
+          "native_luts": {
+            "FPGA_A": 303,
+            "FPGA_B": 1
+          },
+          "cap_check": "PASS",
+          "contract": "PASS",
+          "selected_iteration_zero_based": 0,
+          "timing_paths_consumed": 0,
+          "solver_log_sha256": [
+            "fc619518c462d15f429a564b15fbe9269bf10bdde7a0e4cbb62a39097d6f005c",
+            "917e6e6502518058b8a976bb60b095cc281e07c8abee5c22f5d3a6be66eff049"
+          ],
+          "ordered_raw_assignment_hashes_digest": "0c55e3957b1b2ed92024b0bbc1be3b5a8056be1375a46fbd3a018f48055fbe6e"
+        }
+      ]
+    }
+  },
+  "fixed_ownership_negative_control": {
+    "schema": "partitioner_deterministic_fixed_negative_check_v1",
+    "git_commit": "94a8118c468faeebdb70456c2852de1262779410",
+    "launcher": "partitioner.cmd",
+    "flags": {
+      "--fpga-count": "3",
+      "--target-part": "VP1902",
+      "--partition-preset": "deterministic",
+      "--threads": "4",
+      "--seed": "1",
+      "--quality": "balanced",
+      "--iterations": "3",
+      "--starts": "3",
+      "--refine-passes": "3",
+      "--timing": "required",
+      "--native-session": "off",
+      "--heap": "8G"
+    },
+    "tool_preflight_status": "PASS",
+    "tool_versions": {
+      "python": "3.13.3",
+      "tcl": "8.6.15",
+      "java": "openjdk version \"21.0.1\" 2023-10-17 LTS",
+      "vivado": "2025.1",
+      "mtkahypar": "1.6.2"
+    },
+    "design": "SHA-256 farm",
+    "input_dcp_sha256": "9079a8f85470c1d1352daa9bee3ceb07d6bde7cf863e2d81c1aefad44612aa95",
+    "j4_topology_sha256": "6f393e7eee76cbf20cd96e46f52c8c0a34be2365c7222aa6cf7abfe87c7e1b83",
+    "mapping_constraints": {
+      "rule": "sha256_farm_top/done_o_i_2 FPGA_A",
+      "origin": "first record of a mapping that passed the contract check on this exact checkpoint",
+      "known_good_mapping_sha256": "0fb6d386eecb31d4cebeeec8b7ee094f27addc31efed6b7a1a1125f749cb966d",
+      "file_sha256": "9469c6c7a277f85da9d0f554f75d286f260970298019d1f75d4765dfad4662f2"
+    },
+    "return_code": 1,
+    "run_status": "FAIL",
+    "recorded_error": "--partition-preset deterministic cannot use --mapping-constraints: the Java backend changes fixed-vertex deterministic to quality",
+    "requested_preset": "deterministic",
+    "candidate_count": 0,
+    "published_mapping": false,
+    "frontend_sha256": "be97f60bbe2296778d1002fcf359294622dc2fa8be98681557ddf03cd42c4916",
+    "status_json_sha256": "32b0198e7f6c8618f5c18c8b5716ce81c9debfbb278b6cf4d5d40978857de376"
+  },
+  "comparison_checker_validation": {
+    "checker_sha256": "d10977d61bfef8d86f5cf9dc673321eab822c75420f617eacdc4b6b11337880f",
+    "historical_full_frontend_triples_passed": [
+      "mesh24_standard_deterministic_t4",
+      "mesh4_balanced_deterministic_t4",
+      "mesh4_standard_deterministic_t1",
+      "mesh4_standard_deterministic_t4",
+      "sha4_packed_deterministic_t4",
+      "sha4_standard_deterministic_t1",
+      "sha4_standard_deterministic_t4",
+      "smoke_balanced_deterministic_t4",
+      "smoke_standard_deterministic_t1",
+      "smoke_standard_deterministic_t4"
+    ],
+    "negative_controls_rejected": [
+      "only_one",
+      "same_directory_twice",
+      "wrong_threads_same_output",
+      "wrong_seed_mode",
+      "different_design",
+      "structural_vs_nontarget_constraints",
+      "wrong_version",
+      "actual_preset_default",
+      "wrong_objective",
+      "wrong_seed",
+      "wrong_banner_threads",
+      "empty_candidate_log",
+      "missing_candidate_log",
+      "partial_budget",
+      "stale_published_bytes",
+      "resealed_different_mapping_bytes",
+      "stale_target_graph",
+      "stale_selected_run_provenance"
+    ],
+    "additional": {
+      "EDIF-real-pair": "PASS: 2 byte-identical mapping.txt files; 2 rounds x 2 deterministic starts per run, initial seed 37, 2 solver thread(s).",
+      "generated_native_checkpoint_changed": 1,
+      "different_sampled_path_resealed": 1,
+      "wrong_timing_checkpoint_binding_resealed": 1,
+      "duplicated_solver_preset_banner": 1
+    }
+  },
+  "sha256_farm_comparison_with_november": {
+    "historical_source_commit": "dc0ba0c71ac18d7a49c70f1c92795e5cac2f35c4",
+    "three_historical_mapping_sha256": [
+      "0fb6d386eecb31d4cebeeec8b7ee094f27addc31efed6b7a1a1125f749cb966d",
+      "0fb6d386eecb31d4cebeeec8b7ee094f27addc31efed6b7a1a1125f749cb966d",
+      "0fb6d386eecb31d4cebeeec8b7ee094f27addc31efed6b7a1a1125f749cb966d"
+    ],
+    "fresh_and_three_historical_mapping_files_exactly_equal": true,
+    "timing_artifacts": {
+      "all_six_edif_exports_match_after_excluding_one_edif_timestamp_line": true,
+      "all_six_body_digests_match_after_excluding_only_source_edif_hash_header": true,
+      "all_six_full_timing_tsv_digests_match": false,
+      "all_six_native_raw_timing_path_digests_match": true
+    }
+  },
+  "mesh_leaf_ownership_pairwise": {
+    "deterministic": {
+      "1v2": {
+        "different_actual_logical_owners": 0,
+        "different_even_after_best_label_permutation": 0
+      },
+      "1v3": {
+        "different_actual_logical_owners": 0,
+        "different_even_after_best_label_permutation": 0
+      },
+      "2v3": {
+        "different_actual_logical_owners": 0,
+        "different_even_after_best_label_permutation": 0
+      }
+    },
+    "default": {
+      "1v2": {
+        "different_actual_logical_owners": 6594,
+        "different_even_after_best_label_permutation": 5283
+      },
+      "1v3": {
+        "different_actual_logical_owners": 9870,
+        "different_even_after_best_label_permutation": 5283
+      },
+      "2v3": {
+        "different_actual_logical_owners": 6578,
+        "different_even_after_best_label_permutation": 5
+      }
+    }
+  },
+  "edif_generated_native_checkpoints_sha256": [
+    "1af2b01a2d06808a2e1968e4e6975732a3d4c79d258e35570ebcad31f4ec75c3",
+    "2bee7733a57d571f058ace490eb58f9a78bd3c2ef198c2cf82188c07c383fc50"
+  ]
+}
