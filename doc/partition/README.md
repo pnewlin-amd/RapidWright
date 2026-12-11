@@ -25,6 +25,7 @@ static timing analysis of that original checkpoint, before adding any
 prototyping transport. These are useful checks, with a different scope from
 implementing the finished multi-FPGA system.
 
+- [Ask the partitioner assistant](#ask-the-partitioner-assistant)
 - [Build and requirements](#build-and-requirements)
 - [Quick start](#quick-start)
 - [Topology and target devices](#topology-and-target-devices)
@@ -37,6 +38,30 @@ implementing the finished multi-FPGA system.
 - [Validation report PDF](VALIDATION_REPORT.pdf) and [LaTeX source](VALIDATION_REPORT.tex)
 - [J4 example mappings and HTML reports](examples/j4/README.md)
 - [Research and engineering rationale](RESEARCH.md)
+
+## Ask the partitioner assistant
+
+After cloning this branch, open the checkout in Codex. Paste this into the
+chat to invoke the repository's [partitioner assistant skill](../../.agents/skills/partitioner-assistant/SKILL.md):
+
+```text
+$partitioner-assistant On four J4 FPGAs, what improved for NVDLA and what did it cost?
+```
+
+For a dedicated assistant, open `doc/partition` as the project folder in Codex,
+or run the following from the checkout root. The [folder instructions](AGENTS.md)
+activate the assistant for each new chat started there, including follow-ups.
+
+```shell
+codex --cd doc/partition
+```
+
+Ask in plain English. Every answer starts with `partitioner_AI_Assistant:`.
+You can ask for a command, an explanation of your report, or the evidence
+behind a claim. The [capability and evidence guide](CAPABILITIES_AND_EVIDENCE.md)
+is also readable on its own. Asking questions about the bundled documentation
+and examples requires only Codex and the clone. Running a solve needs the
+tools listed below.
 
 ## Build and requirements
 
@@ -514,6 +539,8 @@ by `#input_sha256=...`. Estimates do not certify packed area.
 The multithreaded default can produce different assignments with the same
 seed. `--partition-preset deterministic` opts into v1.6.2's deterministic
 preset. Record preset, threads, seeds, effort, frontier and alternatives.
+The [repeatability experiment](REPEATABILITY_CHECK.md) gives a tested command
+and compares final mapping hashes across repeated runs.
 Relaxing balance enlarges the feasible set, but a finite heuristic may still
 find a worse mapping. Different anchors/effort do not isolate one option's
 causal effect.

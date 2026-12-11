@@ -40,6 +40,9 @@ source timing, and Vivado-validated resource caps. Start with the
 netlist-plus-topology quick start, tool discovery, all options, and validation
 scope. It produces mappings and reports; it does not create wrapped netlists.
 
+To ask Codex about a command, a benchmark result, or the limits of the
+partitioner, see [Ask the partitioner assistant](doc/partition/README.md#ask-the-partitioner-assistant).
+
 ## Installation
 
 ### Easiest way to Checkout and Compile a RapidWright Repo Locally:
