@@ -87,3 +87,13 @@ Save this as `board.json` and use `--system-topology board.json`. Keep the forma
 [j4]: https://github.com/pnewlin-amd/RapidWright/blob/Partitioner_Extreme_Overhaul/test/resources/partition/topologies/j4_board_topology.json
 [topology]: https://github.com/pnewlin-amd/RapidWright/blob/Partitioner_Extreme_Overhaul/doc/partition/BOARD_TOPOLOGY_INPUT.md
 [options]: https://github.com/pnewlin-amd/RapidWright/blob/Partitioner_Extreme_Overhaul/doc/partition/README.md#all-high-level-options
+
+## Ask the partitioner assistant
+
+After cloning, start a new Codex session with the [partitioner instructions](doc/partition/AGENTS.md) loaded automatically.
+
+```bash
+cd RapidWright
+module load slai.codex
+codex --cd doc/partition
+```
