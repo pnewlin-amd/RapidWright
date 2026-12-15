@@ -13,13 +13,14 @@ if {![string is integer -strict $timing_max_paths] || $timing_max_paths < 0 || $
 set source_input [file normalize $source_input]
 set output [file normalize $output]
 set script_dir [file dirname [file normalize [info script]]]
+source [file join $script_dir export_partition_timing.tcl]
 set helper [file join $script_dir export_partition_input.py]
 set python [auto_execok python]
 if {$python eq ""} { set python [auto_execok python3] }
 if {[info exists ::env(RW_PARTITION_PYTHON)]} { set python [list $::env(RW_PARTITION_PYTHON)] }
 if {$python eq ""} { error "Python 3 is required; set RW_PARTITION_PYTHON to its executable" }
 file mkdir $output
-set selected_part [string trim [exec {*}$python $helper begin $source_input $output $requested_part]]
+set selected_part [string trim [rw_partition_exec_python $python $helper begin $source_input $output $requested_part]]
 set_param general.maxThreads 1
 set extension [string tolower [file extension $source_input]]
 if {$extension eq ".dcp"} {
@@ -70,15 +71,14 @@ for {set start 0} {$start < $count} {incr start 50000} {
 }
 foreach property $properties { close [dict get $handles $property] }
 puts "PARTITION_INPUT_NATIVE_COLUMNS_READY count=$count"
-puts [exec {*}$python $helper finish $source_input $output $checkpoint $input_edif $actual_part [get_property TOP [current_design]] [version -short] $count]
+puts [rw_partition_exec_python $python $helper finish $source_input $output $checkpoint $input_edif $actual_part [get_property TOP [current_design]] [version -short] $count]
 # The base EDIF/census is complete before optional source-STA sampling. Use
 # only constraints already present in this open checkpoint. Missing clocks or
 # timing-export errors preserve the base input and select structural fallback.
 set timing_error ""
 if {$timing_max_paths == 0} {
-  puts [exec {*}$python $helper disable-timing $source_input $output]
+  puts [rw_partition_exec_python $python $helper disable-timing $source_input $output]
 } elseif {[catch {
-  source [file join $script_dir export_partition_timing.tcl]
   rw_export_partition_timing $checkpoint $input_edif [file join $output timing] $timing_max_paths
 } timing_error]} {
   set fp [open [file join $output timing_export_error.txt] w]
@@ -88,6 +88,6 @@ if {$timing_max_paths == 0} {
 } else {
   set timing_error ""
 }
-puts [exec {*}$python $helper attach-timing $source_input $output $timing_error]
+puts [rw_partition_exec_python $python $helper attach-timing $source_input $output $timing_error]
 puts "PARTITION_INPUT_EXPORT_PASS"
 exit

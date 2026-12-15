@@ -68,12 +68,22 @@ def find_java(explicit=None):
 
 def find_vivado(explicit=None):
     configured = explicit or os.environ.get("VIVADO")
-    if configured:
+    # Some environment modules set VIVADO to the installation root.
+    if configured and (explicit or not Path(configured).is_dir()):
         return executable(configured, "Vivado (--vivado or VIVADO)")
-    if os.environ.get("XILINX_VIVADO"):
-        path = Path(os.environ["XILINX_VIVADO"]) / "bin" / ("vivado.bat" if os.name == "nt" else "vivado")
-        return executable(path, "Vivado (XILINX_VIVADO)")
+    root = configured or os.environ.get("XILINX_VIVADO")
+    if root:
+        path = Path(root) / "bin" / ("vivado.bat" if os.name == "nt" else "vivado")
+        return executable(path, "Vivado (VIVADO or XILINX_VIVADO)")
     return executable("vivado", "Vivado")
+
+
+def require_vivado_version(version):
+    # Patched installations can report e.g. 2025.2_AR000040010.
+    match = re.fullmatch(r"(\d{4})\.(\d+)(?:\.\d+)*(?:[_+-][\w.+-]+)?", version)
+    if match is None or (int(match[1]), int(match[2])) < (2025, 1):
+        raise ValueError(f"Vivado 2025.1 or newer is required, got {version or 'no version marker'}")
+    return version
 
 
 def backend_command(binary, wsl=None, library=None):
@@ -158,7 +168,7 @@ def check_reporting(repo, cache_directory=None):
             os.environ["MPLCONFIGDIR"] = previous
 
 
-def check_tools(repo, java=None, vivado=None, binary=None, wsl=None, library=None):
+def check_tools(repo, java=None, vivado=None, binary=None, wsl=None, library=None, no_vivado=False):
     """No netlist export or solve; renderer may write its local build cache."""
     checks = {}
     def check(name, action):
@@ -171,8 +181,9 @@ def check_tools(repo, java=None, vivado=None, binary=None, wsl=None, library=Non
     def tcl():
         interpreter = importlib.import_module("tkinter").Tcl()
         return {"version": interpreter.call("info", "patchlevel"), "scope": "Tcl parsing; no GUI window"}
-    check("tcl", tcl)
-    check("reporting", lambda: check_reporting(repo))
+    if not no_vivado:
+        check("tcl", tcl)
+        check("reporting", lambda: check_reporting(repo))
     def jvm():
         path = find_java(java)
         return {"executable": path, "version": java_version(path)}
@@ -184,18 +195,20 @@ def check_tools(repo, java=None, vivado=None, binary=None, wsl=None, library=Non
         probe = Path(repo) / "tools/check_vivado_version.tcl"
         version = output([path, "-mode", "batch", "-nolog", "-nojournal", "-notrace", "-source", str(probe)], "Vivado version query")
         match = re.search(r"^PARTITION_TOOLCHAIN_VIVADO_VERSION=(\S+)$", version, re.MULTILINE)
-        if match is None or match[1] != "2025.1":
-            raise ValueError("This release requires Vivado 2025.1; explicit version query returned: " + (match[1] if match else "no version marker"))
-        return {"executable": path, "version": match[1], "query_exit_code": 0, "source_design_loaded": False}
-    check("vivado", native)
+        release = require_vivado_version(match[1] if match else "")
+        return {"executable": path, "version": release, "query_exit_code": 0, "source_design_loaded": False}
+    if not no_vivado:
+        check("vivado", native)
     def solver():
         path, libs = resolve_backend(binary, wsl, library)
         return {"executable": path, "wsl_distribution": wsl, "library_path": libs, "version": "1.6.2"}
     check("mtkahypar", solver)
     def build():
         repo_path = Path(repo)
-        required = [repo_path / "bin/com/xilinx/rapidwright/edif/partition/Partitioner.class",
-                    repo_path / "bin/com/xilinx/rapidwright/edif/partition/VivadoResourceOracle.class"]
+        classes = repo_path / "bin/com/xilinx/rapidwright/edif/partition"
+        required = [classes / "Partitioner.class"]
+        if not no_vivado:
+            required.append(classes / "VivadoResourceOracle.class")
         if not all(path.is_file() for path in required) or not list((repo_path / "jars").glob("*.jar")):
             raise ValueError("Java runtime is not built. Run ./gradlew compileJava (Windows: .\\gradlew.bat compileJava).")
         return {"scope": "compiled partitioner classes and dependency jars present; not a fresh build certificate"}

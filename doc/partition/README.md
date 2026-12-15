@@ -7,12 +7,14 @@ system. It assigns the design's logic to the selected FPGAs and writes
 The tool tries to keep communication low and avoid signals passing through
 several FPGAs without being captured by a register. It considers the system's
 links and available source timing information. It uses **Mt-KaHyPar v1.6.2
-only** to find starting assignments, improves them with local moves, and asks
-Vivado to check each FPGA's original-source LUT usage before accepting a result.
+only** to find starting assignments and improves them with local moves.
+By default Vivado checks each FPGA's original-source LUT usage. For a readable
+EDIF, `--no-vivado` produces a logical mapping using the netlist's LUT counts.
 
-A normal run needs a netlist and topology. The topology must identify its
-actual FPGA parts, directly or through a companion file; otherwise supply
-`--target-part`. The default uses every FPGA in the topology. Use `--fpga-count`
+A run needs a netlist and topology. Specify the target FPGA with
+`--target-part`, in the topology or in a companion file. To model a custom
+device, use `--custom-fpga-luts N` on a topology without part declarations.
+The default uses every FPGA in the topology. Use `--fpga-count`
 or `--fpga-ids` to select a subset.
 
 The output is a mapping. The tool does not wrap or regroup a netlist, insert
@@ -100,7 +102,7 @@ To create the runtime ZIP from source, run `./gradlew partitionerDistZip`
 `build/distributions/rapidwright-partitioner-extreme-overhaul.zip`; source DCPs,
 large benchmark results, Vivado and Mt-KaHyPar are excluded.
 
-Install the shared Python requirements before running a design job. They
+Install the shared Python requirements before running a Vivado job. They
 provide the required figures and process resource measurements; Tcl/Tk is
 also needed for the source-netlist helpers.
 
@@ -122,7 +124,7 @@ a mapping requires its reports to be generated too.
 | Python Tcl/Tk (`tkinter`) | Tcl-list decoding for source timing and independent endpoint audits. A display is not needed. |
 | Pinned report dependencies | Matplotlib/Pillow generate the PNGs without a display; psutil measures the run's host processes. Install `scripts/partition/requirements.txt`. |
 | Java 17 or newer | Run the runtime bundle; use a JDK for a source build. Java 21 was used for the recorded large-design experiments. |
-| Vivado 2025.1 | Original DCP/EDIF preparation, source STA sampling and authoritative original-source subset utilization. The shipped part catalog and primitive defaults are from 2025.1. |
+| Vivado 2025.1 or newer | Original DCP/EDIF preparation, source STA sampling and authoritative original-source subset utilization. The shipped part catalog and primitive defaults are from 2025.1. |
 | Mt-KaHyPar **1.6.2** | Initial multi-FPGA partitioning. Other versions are rejected. A one-FPGA assignment does not invoke it. |
 | WSL, when explicitly selected on Windows | Run a Linux backend with `--wsl DISTRO`; not required for a directly executable backend. |
 
@@ -142,8 +144,8 @@ Mt-KaHyPar.
 | Backend libraries | `--mtkahypar-lib` or `MTKAHYPAR_LIB` supplies a library directory when needed. |
 | WSL distribution | `--wsl DISTRO` or `MTKAHYPAR_WSL_DISTRO` explicitly opts into WSL. No distribution is selected automatically. |
 
-`VIVADO` names an executable or command; `XILINX_VIVADO` names the installation
-directory. WSL backend executable/library paths refer to that Linux environment;
+`VIVADO` accepts an executable, command or installation directory.
+`XILINX_VIVADO` names the installation directory. WSL backend executable/library paths refer to that Linux environment;
 keep Python, Java and Vivado configured for the host running the frontend.
 
 ```powershell
@@ -156,7 +158,7 @@ $env:MTKAHYPAR_WSL_DISTRO = 'Ubuntu'
 ```
 
 `--help` and `--check-tools` do not require a design or topology. Preflight
-checks Python/Tcl, Java 17+, Vivado 2025.1, Mt-KaHyPar 1.6.2 and the compiled
+checks Python/Tcl, Java 17+, Vivado 2025.1 or newer, Mt-KaHyPar 1.6.2 and the compiled
 classes/JARs. It prints JSON with overall `PASS`/`FAIL` and each check's result;
 exit zero means all preflight checks passed, otherwise exit one. It does not
 open a design, run the solver or create a result directory, and is not a fresh
@@ -210,6 +212,25 @@ created under `partition_results/` in the current working directory. Inspect
 `<output>/STATUS.json` contains the machine-readable acceptance result.
 
 ### Input netlists
+
+To partition a synthesized EDIF directly, run the following from a built
+source checkout. Plain and gzip-compressed EDIF files are supported (`.edf`,
+`.edif`, `.edf.gz`, `.edif.gz`). This path uses Python 3.11+ with its standard library, Java
+and Mt-KaHyPar. `--check-tools --no-vivado` checks just those dependencies.
+
+```sh
+./partitioner --no-vivado --input design.edf \
+    --system-topology test/resources/partition/topologies/j4_board_topology.json \
+    --target-part VP1902 --fpga-count 2 --quality fast --output build/edif
+```
+
+This runs one round of graph partitioning and refinement. Use `--starts` to
+try more starting assignments. The frontend checks each FPGA's logical LUT
+primitive count against its limit before writing `mapping.txt`. Review
+`logical_lut_report.txt` for the counts. The run skips Vivado, source timing,
+native feedback and HTML generation. A DCP requires the Vivado flow.
+
+With the default Vivado flow, choose one of these inputs.
 
 - **DCP:** recommended. Vivado opens the original checkpoint unchanged,
   exports its logical EDIF/inventory and can sample existing source constraints.
@@ -277,9 +298,25 @@ fail. The bundled Vivado 2025.1 catalog contains 5,566 part variants;
 `--part-catalog` may relocate the exact approved catalog and identity sidecar,
 not introduce arbitrary capacities.
 
+To model four custom FPGAs with **10 million LUTs each**, supply the full
+size of one FPGA. The default 75% utilization limit gives each FPGA a budget
+of **7,500,000 LUTs**. This example uses the J4 topology in the source checkout.
+
+```sh
+./partitioner --input design.dcp \
+    --system-topology test/resources/partition/topologies/j4_board_topology.json \
+    --custom-fpga-luts 10000000 --fpga-count 4 --quality fast --output build/custom-10m
+```
+
+The custom size applies to every selected FPGA. Use a topology with no
+`part` on the selected FPGAs and no `.targets.json` companion. Omit
+`--target-part`, `--fpga-parts` and `--part-catalog`. The default flow measures
+LUT usage in Vivado. With `--no-vivado`, the same budget applies to logical
+LUT primitives. `target_capacity.json` records the user-supplied size.
+
 Each effective per-FPGA limit is the minimum of all explicit uniform,
 per-FPGA and topology caps, and
-`floor(--lut-utilization * selected-part LUT_ELEMENTS)`.
+`floor(--lut-utilization * LUTs per FPGA)`.
 The default utilization fraction is **0.75**; it can be tightened, never raised
 above 0.75. VP1902 has 8,460,288 LUT elements, giving a 6,345,216 limit; VU19P
 has 4,085,760, giving 3,064,320. Limits apply to Vivado original-source subset
@@ -304,13 +341,20 @@ python scripts/partition/generate_board_topology.py chain 3 examples/chain_3.jso
 python scripts/partition/generate_board_topology.py grid 4 7 examples/grid_28.json
 ```
 
-These are synthetic systems, not verified hardware; supply actual parts
-separately. Weighted target graphs require symmetric positive integer costs
+For these synthetic systems, supply a catalog part or a custom LUT count.
+Weighted target graphs require symmetric positive integer costs
 and connected communication. Native Steiner mapping in v1.6.2 supports at most
 64 target nodes. Lane counts supply a relative preference, not usable
 bandwidth, directional capacity, TDM schedules, physical pins or link delay.
 
 ## Quality controls
+
+`--objective` chooses what Mt-KaHyPar minimizes for the initial assignment.
+The default `steiner_tree` favors low-cost paths over the board's actual links.
+`cut` counts each net spanning multiple FPGAs once. For a net touching three
+FPGAs, `km1` counts two extra FPGAs and `soed` counts all three endpoints at
+the FPGA level. Both score a net inside one FPGA as zero. RapidWright uses the
+board topology for refinement and reporting with every objective.
 
 The normal command already uses topology, snake-path checks and available
 source timing. You do not need separate switches to turn on those checks.
@@ -560,12 +604,14 @@ These are frontend flags; Java's underscore flags are not interchangeable.
 |---|---|
 | `--help` | Usage without a design or installed tools. |
 | `--check-tools` | Toolchain preflight without a design/topology run. |
+| `--no-vivado` | Read a synthesized EDIF directly and check logical LUT estimates. Also scopes `--check-tools` to the EDIF flow. |
 | `--input FILE` | Original `.dcp`, `.edf` or `.edif`; required for mapping. |
 | `--system-topology FILE` (`--system_topology`) | Board JSON, simple JSON or weighted METIS; required for mapping. |
 | `--fpga-count N` | First N sorted physical IDs; default all topology devices. |
 | `--fpga-ids ID ...` | Explicit physical IDs; alternative to count. |
 | `--output DIR` | New/empty output; default `partition_results/<input-stem>_<UTC timestamp>`. |
 | `--quality fast\|balanced\|thorough` | Effort presets above; default balanced. |
+| `--objective steiner_tree\|cut\|km1\|soed` | Mt-KaHyPar's starting objective. Defaults to board-aware Steiner tree cost. |
 | `--partition-preset default\|deterministic` | Mt-KaHyPar preset; default preserves multithreaded behavior. Deterministic rejects mapping constraints. |
 | `--iterations N` | Search rounds with Vivado LUT feedback; positive; full budget by default for multi-FPGA runs. |
 | `--early-stop` | Opt into stopping when repeated modeled crossings and pass-through logic disappear; cuts could still improve. |
@@ -585,6 +631,7 @@ These are frontend flags; Java's underscore flags are not interchangeable.
 | `--max-luts N` | Hard native CLB LUT cap on every selected FPGA. |
 | `--fpga-lut-caps FILE` | JSON hard caps covering every selected label. |
 | `--target-part PART` | Actual uniform target device, e.g. VP1902 or VU19P. |
+| `--custom-fpga-luts N` | Total LUTs per custom FPGA before utilization limits. Supply a positive integer, e.g. `10000000`. |
 | `--fpga-parts FILE` | SHA-bound assignment; otherwise `<topology>.targets.json`. |
 | `--part-catalog FILE` | Relocate approved catalog and `.identity.json` sidecar. |
 | `--lut-utilization FRACTION` | Hard device fraction; default 0.75, valid `(0,0.75]`. |
@@ -629,7 +676,7 @@ The output contains several counts because they answer different questions:
 | Name | Plain-English meaning |
 |---|---|
 | Vivado LUT total | Vivado's **CLB LUT Used** for the original-source logic assigned to an FPGA. Use this to check the hard LUT cap. |
-| LUT utilization | That FPGA's Vivado LUT total divided by the actual target part's LUT capacity. The default maximum is 75%. |
+| LUT utilization | That FPGA's Vivado LUT total divided by its catalog or custom LUT capacity. The default maximum is 75%. |
 | Deviation from mean | `(FPGA total - mean total) / mean total × 100%`. Negative means below the mean; positive means above it. If every total is zero, deviation is shown as zero. |
 | Unique crossing nets | Number of distinct canonical nets that connect different FPGA owners, counted once per net. Hierarchical aliases of the same net do not create extra nets. |
 | Directed signal transfers | One canonical net for each source-to-destination FPGA pair. A signal sent from FPGA_A to both FPGA_B and FPGA_C is **two transfers**, although it is only **one crossing net**. |
@@ -809,6 +856,7 @@ behavior. Those downstream checks remain necessary in the consuming flow.
 | `mapping_ownership.tsv.gz` | Original instance path/type, functional/constant classification, intended owner, governing record and frontier owner. |
 | `mapping_connections.tsv.gz`, `mapping_connections_manifest.json` | Input-netlist boundary/connection evidence and its scope/identity. |
 | `STATUS.json` | Candidate, status, caps, balance, completeness, timing and identities. |
+| `candidate_00/partition.log` | RapidWright messages and raw Mt-KaHyPar output for all starts in the first iteration. Later iterations use `candidate_01/partition.log`, `candidate_02/partition.log` and so on. |
 | `target_capacity.json`, `native_lut_caps.tsv` | Devices, policy and explicit native bounds. |
 | `fpga_devices.tsv`, `topology_manifest.json` | Physical identity/topology provenance when applicable. |
 | `lut_report.txt`, `vivado_resources.tsv` | Original-source subset Vivado CLB LUT Used. |
@@ -830,8 +878,10 @@ identified by `STATUS.json`. New provenance exposes useful-logic counts and
 their definition. Those exclude trusted constant/clock/I/O infrastructure and
 synthetic capture nodes. Useful FF-only logic can occupy an FPGA with zero LUTs.
 
-A completed frontend process returns zero with either:
+A completed frontend process returns zero with one of these statuses.
 
+- **`LOGICAL_ONLY`** records a successful `--no-vivado` run with logical LUT
+  counts and `native_cap_check` set to `NOT_RUN`.
 - **`PASS`:** native caps met, modeled paths complete and balance inside the
   search envelope. The preferred soft balance target may still be missed.
 - **`CAP_VALIDATED_WITH_LIMITATIONS`:** native caps met, but path completeness
@@ -1045,7 +1095,7 @@ It does not install a compiler or download missing LaTeX packages automatically.
 | Missing classes/JARs | Build this checkout with `gradlew compileJava`; another installation's classes are not a substitute. |
 | Missing tools/wrong version | Use `--check-tools`, configure actual paths/environment; only Mt-KaHyPar 1.6.2 is accepted. |
 | Missing `tkinter` | Install Tcl/Tk for the launcher's Python, then preflight. |
-| Missing/conflicting target | Supply actual metadata, a correctly bound companion or `--target-part`. |
+| Missing/conflicting target | Supply consistent part metadata, a bound companion or `--target-part`. For a custom size use `--custom-fpga-luts` alone. |
 | Disconnected subset | Select connected devices or correct the topology; missing links are not inserted. |
 | No cap-feasible candidate | Inspect native resources/frontier; consider finer moves, more effort/devices. Failure is not infeasibility proof. |
 | `CAP_VALIDATED_WITH_LIMITATIONS` | Inspect completeness and search-envelope fields; it is not a hard-cap violation. |

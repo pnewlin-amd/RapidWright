@@ -18,15 +18,25 @@ do not themselves declare installed devices. Assignment schema:
 The assignment must cover all original physical IDs, including devices outside
 a selected subset. It describes hardware independently of source synthesis.
 The bundled Vivado 2025.1 catalog contains 5,566 part variants.
-Unknown/conflicting targets fail before partitioning. Relocated catalogs must
-match the approved native export; arbitrary self-written capacities are rejected.
+Unknown or conflicting parts fail before partitioning. Relocated catalogs must
+match the approved native export.
+
+For a custom target, `--custom-fpga-luts 10000000` gives each selected FPGA
+10 million LUTs. Use a topology without part declarations for the selected
+devices and without a `.targets.json` companion. Omit `--target-part`,
+`--fpga-parts` and `--part-catalog`. The partitioner records the custom
+capacity in `target_capacity.json` and uses it for balance and utilization.
+The default flow measures the assigned logic in Vivado. For EDIF runs with
+`--no-vivado`, the partitioner checks the final logical LUT primitive count
+against the same limit and records `LOGICAL_ONLY` in `STATUS.json`.
 
 Each partition's hard LUT cap is
-`min(explicit uniform cap, explicit per-FPGA cap, topology cap, floor(0.75*LUT_ELEMENTS))`,
+`min(explicit uniform cap, explicit per-FPGA cap, topology cap, floor(utilization * LUTs per FPGA))`,
 omitting unspecified explicit terms. The native final oracle enforces this on
 Vivado's original-design subset **CLB LUT Used** before publishing a mapping.
-`--lut-utilization 0.60` tightens the policy; values above0.75 are rejected.
-The75% bound is the user's engineering policy. It does not prove routing fit
+The default is 75%, or 7.5 million LUTs for the custom example.
+`--lut-utilization 0.60` lowers that limit to 6 million. The maximum is 75%.
+This bound is an engineering policy. It does not prove routing fit
 and does not include later platform wrapper or transport resource overhead.
 AMD's [utilization guidance](https://docs.amd.com/r/en-US/ug949-vivado-design-methodology/Lower-Device-Utilization)
 also warns that difficult congestion can require lower utilization.
@@ -40,9 +50,9 @@ including reset modes, output-register enables and the lower/upper pin names
 of `RAMB36E5_INT`. These rules apply to trusted HDI primitives.
 
 For equal devices, reported imbalance is `max(L)/mean(L)-1`. For heterogeneous
-devices, the selection measure is `max(L/C)/mean(L/C)-1`, whereC is each
-physical device's native LUT capacity. Raw subset imbalance is also retained.
-An explicit lower policy cap does not changeC.
+devices, the selection measure is `max(L/C)/mean(L/C)-1`, where `C` is each
+device's catalog or custom LUT capacity. Raw subset imbalance is also retained.
+An explicit lower policy cap does not change `C`.
 
 `--balance 0.20` remains a preferred soft target. The automatic search now lets
 hard device capacity decide how uneven the assignment can be; it does not

@@ -1,4 +1,4 @@
-"""Physical target caps use the portable native catalog; no vendor process runs."""
+"""Catalog and custom target capacity tests without vendor tools."""
 import copy
 import importlib.util
 import json
@@ -34,7 +34,8 @@ class TargetCapacityContract(unittest.TestCase):
                                                  {"id": 90, "path": "C/S/B"}],
                       "edges": [{"a_id": 7, "b_id": 90, "a": "C/S/A", "b": "C/S/B", "lanes": 8}]}
 
-    def prepare(self, *, target=None, existing_caps=None, utilization=.75, parts=None, board=None, count=None):
+    def prepare(self, *, target=None, existing_caps=None, utilization=.75, parts=None, board=None,
+                count=None, custom_fpga_luts=None):
         self.source.write_text(json.dumps(board or self.board), encoding="utf-8")
         output = self.root / "output"
         k, _, topology_caps = BOARD.load_board_topology(
@@ -45,7 +46,7 @@ class TargetCapacityContract(unittest.TestCase):
             self.source.with_name(self.source.name + ".targets.json").write_text(json.dumps(binding))
         return CAPACITY.prepare(self.source, output, ["FPGA_" + chr(65 + i) for i in range(k)],
                                 topology_caps if existing_caps is None else existing_caps,
-                                target_part=target, utilization=utilization)
+                                target_part=target, utilization=utilization, custom_fpga_luts=custom_fpga_luts)
 
     def test_vp1902_vu19p_aliases_and_exact_part_variants_agree(self):
         for aliases, expected in ((("VP1902", "vp1902", "xcvp1902"), 8460288),
@@ -84,6 +85,42 @@ class TargetCapacityContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing target part"):
             self.prepare()
         self.assertFalse((self.root / "output/target_capacity.json").exists())
+
+    def test_custom_size_sets_each_capacity_before_utilization_and_explicit_caps(self):
+        caps, sizes, result, pins = self.prepare(custom_fpga_luts=10_000_000,
+                                               existing_caps={"FPGA_B": 6_000_000})
+        self.assertEqual(sizes, {"FPGA_A": 10_000_000, "FPGA_B": 10_000_000})
+        self.assertEqual(caps, {"FPGA_A": 7_500_000, "FPGA_B": 6_000_000})
+        self.assertIsNone(result["catalog_identity"])
+        self.assertEqual(set(result["original_inputs_sha256"]), {str(self.source.resolve())})
+        self.assertEqual(result["devices"][0]["capacity_source"], "--custom-fpga-luts")
+        self.assertTrue(all(CAPACITY.sha(path) == digest for path, digest in pins.items()))
+
+    def test_custom_size_uses_selected_subset_and_rounds_down(self):
+        caps, sizes, result, _ = self.prepare(custom_fpga_luts=101, utilization=.5, count=1)
+        self.assertEqual(sizes, {"FPGA_A": 101})
+        self.assertEqual(caps, {"FPGA_A": 50})
+        self.assertEqual(result["devices"][0]["physical_id"], "7")
+
+    def test_invalid_or_conflicting_custom_size_fails_before_publication(self):
+        graph = self.root / "system.graph"
+        graph.write_text("2 1\n2\n1\n")
+        for value in (0, -1, True, 1.5, 2**63):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "--custom-fpga-luts"):
+                CAPACITY.prepare(graph, self.root, ["FPGA_A", "FPGA_B"], {}, custom_fpga_luts=value)
+        for option in ({"target_part": "VP1902"}, {"fpga_parts": "parts.json"}, {"catalog": "catalog.tsv"}):
+            with self.subTest(option=option), self.assertRaisesRegex(ValueError, "conflicts"):
+                CAPACITY.prepare(graph, self.root, ["FPGA_A", "FPGA_B"], {}, custom_fpga_luts=100, **option)
+        self.assertFalse((self.root / "target_capacity.json").exists())
+
+    def test_custom_size_rejects_embedded_part(self):
+        self.board["fpgas"][0]["part"] = "VP1902"
+        with self.assertRaisesRegex(ValueError, "topology part"):
+            self.prepare(custom_fpga_luts=10_000_000)
+
+    def test_custom_size_rejects_automatic_companion(self):
+        with self.assertRaisesRegex(ValueError, "companion"):
+            self.prepare(custom_fpga_luts=10_000_000, parts={"7": "VP1902", "90": "VP1902"})
 
     def test_bound_companion_keeps_noncontiguous_ids_and_heterogeneous_sizes(self):
         caps, sizes, result, _ = self.prepare(parts={"7": "VP1902", "90": "VU19P"})

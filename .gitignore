@@ -16,4 +16,5 @@ interchange/schema/capnp/java.capnp
 __pycache__/
 *.py[cod]
 /partition_results/
+/example_partition/
 /dfx_runtime.txt

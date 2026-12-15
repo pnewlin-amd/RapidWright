@@ -14,19 +14,23 @@ proc rw_partition_timing_python {} {
     return $python
 }
 
-proc rw_partition_timing_exec_python {python args} {
-    # Vivado exports its private PYTHONHOME/Tcl library. A host Python executable
-    # must load its own standard library and matching Tcl runtime instead.
+proc rw_partition_exec_python {python args} {
+    # Vivado prepends its private Python and Tcl libraries to the host paths.
+    # Restore the launcher's library path only while running the Python helpers.
     set saved [dict create]
-    foreach name {PYTHONHOME PYTHONPATH TCL_LIBRARY TK_LIBRARY TCLLIBPATH} {
+    foreach name {PYTHONHOME PYTHONPATH TCL_LIBRARY TK_LIBRARY TCLLIBPATH LD_LIBRARY_PATH} {
         if {[info exists ::env($name)]} {
             dict set saved $name $::env($name)
             unset ::env($name)
         }
     }
     try {
+        if {[info exists ::env(RW_PARTITION_HOST_LIBRARY_PATH)] && $::env(RW_PARTITION_HOST_LIBRARY_PATH) ne ""} {
+            set ::env(LD_LIBRARY_PATH) $::env(RW_PARTITION_HOST_LIBRARY_PATH)
+        }
         return [exec -- {*}$python {*}$args]
     } finally {
+        unset -nocomplain ::env(LD_LIBRARY_PATH)
         dict for {name value} $saved { set ::env($name) $value }
     }
 }
@@ -42,7 +46,7 @@ proc rw_export_partition_timing {checkpoint edif output {max_paths 1000}} {
     file mkdir $output
     set python [rw_partition_timing_python]
     set helper [file join $::rw_partition_timing_tools prepare_timing_paths.py]
-    rw_partition_timing_exec_python $python $helper $checkpoint $edif $output --record-identity --max-paths $max_paths
+    rw_partition_exec_python $python $helper $checkpoint $edif $output --record-identity --max-paths $max_paths
     file copy -force [file join $::rw_partition_timing_tools export_partition_timing.tcl] [file join $output export_partition_timing.tcl]
     file copy -force $helper [file join $output prepare_timing_paths.py]
     set complete [file join $output native_timing_complete.txt]
@@ -97,7 +101,7 @@ proc rw_export_partition_timing {checkpoint edif output {max_paths 1000}} {
     puts $metadata "top=[get_property TOP [current_design]]"
     puts $metadata "part=[get_property PART [current_design]]"
     close $metadata
-    set result [rw_partition_timing_exec_python $python $helper $checkpoint $edif $output --process-native --max-paths $max_paths]
+    set result [rw_partition_exec_python $python $helper $checkpoint $edif $output --process-native --max-paths $max_paths]
     set summary [dict create {*}$result]
     puts "PARTITION_TIMING_EXPORT_PASS sampled=$count exported=[dict get $summary exported_paths] available=[dict get $summary available]"
     return $summary

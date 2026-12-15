@@ -1,4 +1,4 @@
-"""Selected target-part LUT_ELEMENTS policy; never infers targets from source part."""
+"""LUT capacities for catalog parts and user-sized FPGA targets."""
 import csv
 from decimal import Decimal
 import hashlib
@@ -112,7 +112,7 @@ def selected_devices(topology_source, output, labels, topology_data=None, source
 
 
 def prepare(topology_source, output, labels, existing_caps, target_part=None, fpga_parts=None,
-            catalog=None, utilization=0.75):
+            catalog=None, utilization=0.75, custom_fpga_luts=None):
     if isinstance(utilization, bool) or not isinstance(utilization, (int, float)) or not math.isfinite(utilization) or not 0 < utilization <= 0.75:
         raise ValueError("LUT utilization must be finite in (0,0.75]; user75% bound cannot be waived")
     output = Path(output); source = Path(topology_source).resolve(); labels = list(labels)
@@ -122,6 +122,14 @@ def prepare(topology_source, output, labels, existing_caps, target_part=None, fp
     supplied = Path(fpga_parts).resolve() if fpga_parts else None
     companion = source.with_name(source.name + ".targets.json")
     if supplied is None and companion.is_file(): supplied = companion
+    if custom_fpga_luts is not None:
+        if type(custom_fpga_luts) is not int or not 0 < custom_fpga_luts <= 2**63 - 1:
+            raise ValueError("--custom-fpga-luts must be a positive 64-bit integer per FPGA")
+        if target_part is not None or supplied is not None or catalog is not None:
+            raise ValueError("--custom-fpga-luts conflicts with --target-part, --fpga-parts, "
+                             "a .targets.json companion or --part-catalog")
+        if any(device.get("part") is not None for device in selected):
+            raise ValueError("--custom-fpga-luts conflicts with a selected FPGA's topology part")
     binding = None; original_pins = {str(source): source_digest}
     if supplied is not None:
         binding_raw = supplied.read_bytes(); binding = json.loads(binding_raw.decode("utf-8-sig"), object_pairs_hook=unique)
@@ -131,17 +139,31 @@ def prepare(topology_source, output, labels, existing_caps, target_part=None, fp
         if not isinstance(parts, dict) or set(parts) != all_ids:
             raise ValueError("Target part assignment must exactly cover every original physical FPGA ID")
         original_pins[str(supplied)] = hashlib.sha256(binding_raw).hexdigest()
-    rows, catalog_pins, catalog_identity = load_catalog(catalog)
-    original_pins.update(catalog_pins)
+    catalog_identity = None
+    if custom_fpga_luts is None:
+        rows, catalog_pins, catalog_identity = load_catalog(catalog)
+        original_pins.update(catalog_pins)
+        capacity_basis = "verified selected-device LUT_ELEMENTS"
+    else:
+        capacity_basis = "user-specified LUTs per FPGA"
     fraction = Decimal(str(utilization)); caps = {}; capacities = {}; devices = []
     for device in selected:
         label = device["partition"]
-        requests = [value for value in (target_part, binding["parts_by_physical_id"][device["physical_id"]] if binding else None, device.get("part")) if value is not None]
-        if not requests: raise ValueError("Missing target part: provide --target-part, exact topology companion, per-ID assignment, or new c/1 part metadata")
-        resolved = [resolve_part(value, rows) for value in requests]
-        if len({(row["device"].lower(), row["lut_elements"]) for row in resolved}) != 1:
-            raise ValueError("Conflicting selected target part declarations: " + label)
-        part = resolved[0]; physical_capacity = part["lut_elements"]; policy_cap = int(Decimal(physical_capacity) * fraction)
+        if custom_fpga_luts is not None:
+            part = {"device": f"Custom ({custom_fpga_luts:,} LUTs)", "lut_elements": custom_fpga_luts,
+                    "capacity_source": "--custom-fpga-luts"}
+        else:
+            assigned = binding["parts_by_physical_id"][device["physical_id"]] if binding else None
+            requests = [value for value in (target_part, assigned, device.get("part")) if value is not None]
+            if not requests:
+                raise ValueError("Missing target part: use --target-part, --custom-fpga-luts, "
+                                 "--fpga-parts, a topology companion or embedded part metadata")
+            resolved = [resolve_part(value, rows) for value in requests]
+            if len({(row["device"].lower(), row["lut_elements"]) for row in resolved}) != 1:
+                raise ValueError("Conflicting selected target part declarations: " + label)
+            part = resolved[0]
+        physical_capacity = part["lut_elements"]
+        policy_cap = int(Decimal(physical_capacity) * fraction)
         if label in existing_caps and (type(existing_caps[label]) is not int or existing_caps[label] < 0): raise ValueError("Invalid existing hard LUT cap")
         caps[label] = min(policy_cap, existing_caps.get(label, policy_cap)); capacities[label] = physical_capacity
         devices.append({**device, **part, "physical_lut_capacity": physical_capacity, "utilization_fraction": utilization,
@@ -153,7 +175,7 @@ def prepare(topology_source, output, labels, existing_caps, target_part=None, fp
         shutil.copyfile(original, target)
         if sha(target) != digest or sha(original) != digest: raise ValueError("Target part/catalog/topology changed while snapshotting")
         snapshot_pins[target] = digest
-    result = {"schema": "selected_target_lut_capacity_v1", "hard_capacity_policy": "min(all explicit hard caps, floor(utilization * verified selected-device LUT_ELEMENTS))",
+    result = {"schema": "selected_target_lut_capacity_v1", "hard_capacity_policy": f"min(all explicit hard caps, floor(utilization * {capacity_basis}))",
               "default_policy_is_user_engineering_bound_not_route_proof": True, "devices": devices, "capacities": capacities, "hard_caps": caps,
               "catalog_identity": catalog_identity, "original_inputs_sha256": original_pins,
               "source_checkpoint_part_inferred_as_target": False, "scope": "Original subset LUT capacity only; excludes transport/wrapper resources and route closure"}

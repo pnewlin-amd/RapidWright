@@ -33,6 +33,7 @@ def main() -> None:
                str(args.timing_max_paths)]
     env = os.environ.copy()
     env["RW_PARTITION_PYTHON"] = sys.executable
+    env["RW_PARTITION_HOST_LIBRARY_PATH"] = env.get("LD_LIBRARY_PATH", "")
     (output / "command.json").write_text(json.dumps(command, indent=2) + "\n", encoding="utf-8")
     with (output / "console.log").open("w", encoding="utf-8") as handle:
         completed = subprocess.run(command, cwd=output, env=env, stdout=handle,

@@ -48,6 +48,7 @@ class TimingAvailabilityAcceptance(unittest.TestCase):
         self.partition_commands = []
         self.export_commands = []
         self.native_timing_calls = 0
+        self.resource_vivado_version = "2025.1"
         self.final_gate_calls = 0
         self.cache = "unavailable"
         self.export_result = "unavailable"
@@ -180,6 +181,9 @@ class TimingAvailabilityAcceptance(unittest.TestCase):
                 "mapping_sha256": FRONTEND.sha256(mapping),
                 "input_sha256": FRONTEND.sha256(self.netlist), "partitions": 2}))
             (candidate / "frontier.tsv").write_text("vertex\tpath\tlogical_luts\tprimary_weight\n1\ta\t1\t1\n2\tb\t1\t1\n")
+            if self.netlist == self.source:
+                (candidate / "logical_resources.tsv").write_text(
+                    "partition\tlogical_lut_primitives\nFPGA_A\t1\nFPGA_B\t1\n")
             (candidate / "final_assignment.part").write_text("0\n1\n")
             quality = {"complete": "true", "resource_coverage_complete": "true",
                        "before_transfers": "0", "after_transfers": "0",
@@ -201,7 +205,8 @@ class TimingAvailabilityAcceptance(unittest.TestCase):
                           "checkpoint_sha256": FRONTEND.sha256(checkpoint),
                           "mapping_sha256": FRONTEND.sha256(mapping)}
             (output / "native_complete.txt").write_text("".join(f"{key}={value}\n" for key, value in completion.items()))
-            (output / "provenance.txt").write_text("".join(f"{key}={value}\n" for key, value in completion.items()))
+            provenance = {"vivado_version": self.resource_vivado_version, **completion}
+            (output / "provenance.txt").write_text("".join(f"{key}={value}\n" for key, value in provenance.items()))
             (output / "source_mapping.txt").write_bytes(mapping.read_bytes())
         else:
             self.assertIn(FRONTEND.MAIN + "VivadoResourceOracle", command)
@@ -210,6 +215,7 @@ class TimingAvailabilityAcceptance(unittest.TestCase):
             # The real Oracle copies the native snapshot used for atomic final
             # publication; it does not invent fresh assignments at this stage.
             (output / "source_mapping.txt").write_bytes((table.parent / "source_mapping.txt").read_bytes())
+            (output / "vivado_provenance.txt").write_bytes((table.parent / "provenance.txt").read_bytes())
             if log.name == "acceptance.log":
                 self.final_gate_calls += 1
                 self.assertFalse((self.output / "mapping.txt").exists())
@@ -236,10 +242,12 @@ class TimingAvailabilityAcceptance(unittest.TestCase):
                                                 side_effect=lambda output, state, renderer, monitor, pins: pins))
             stack.enter_context(patch.object(FRONTEND, "REPO", self.repo))
             stack.enter_context(patch.object(FRONTEND, "find_java", return_value="java"))
-            stack.enter_context(patch.object(FRONTEND, "find_vivado", return_value="vivado", create=True))
+            find_vivado = stack.enter_context(patch.object(FRONTEND, "find_vivado", return_value="vivado"))
             stack.enter_context(patch.object(FRONTEND, "resolve_backend", return_value=("mtkahypar", None), create=True))
             stack.enter_context(patch.object(FRONTEND, "run", self.run_boundary))
             FRONTEND.execute(args)
+            if args.no_vivado:
+                find_vivado.assert_not_called()
         return json.loads((self.output / "STATUS.json").read_text())
 
     def assert_rejected_before_partition(self, *flags, error="unavailable"):
@@ -249,6 +257,57 @@ class TimingAvailabilityAcceptance(unittest.TestCase):
         self.assertEqual(self.final_gate_calls, 0)
         self.assertFalse((self.output / "mapping.txt").exists())
         self.assertEqual(json.loads((self.output / "STATUS.json").read_text())["status"], "FAIL")
+
+    def test_old_vivado_resource_run_cannot_publish_a_mapping(self):
+        self.resource_vivado_version = "2024.2"
+        with self.assertRaisesRegex(ValueError, "2025.1 or newer"):
+            self.execute("--timing", "off")
+        self.assertFalse((self.output / "mapping.txt").exists())
+
+    def use_edif_fixture(self):
+        self.source = self.netlist = self.root / "design.edf"
+        self.source.write_text("logical EDIF fixture")
+        self.inventory = self.root / "mock_java_cells.tsv"
+        self.inventory.write_text("name\tref_name\na\tLUT1\nb\tLUT1\n")
+
+    def test_logical_edif_uses_the_requested_objective_without_native_dependencies(self):
+        self.use_edif_fixture()
+        with patch.object(FRONTEND, "start_runtime_monitor", side_effect=AssertionError("unexpected monitor")):
+            state = self.execute("--no-vivado", "--objective", "cut", "--leaf-luts", "1000")
+        self.assertEqual(state["status"], "LOGICAL_ONLY")
+        self.assertEqual(state["native_cap_check"], "NOT_RUN")
+        self.assertEqual(self.export_commands, [])
+        self.assertEqual(self.final_gate_calls, 0)
+        command, = self.partition_commands
+        self.assertEqual(command[command.index("--objective") + 1], "cut")
+        self.assertEqual(command[command.index(FRONTEND.MAIN + "Partitioner") + 3], "1000")
+        self.assertIn("--target_graph", command)
+        self.assertTrue((self.output / "mapping.txt").is_file())
+        self.assertFalse((self.output / "report.html").exists())
+
+    def test_no_vivado_rejects_checkpoint_before_export(self):
+        self.assert_rejected_before_partition("--no-vivado", error="readable synthesized EDIF")
+        self.assertEqual(self.export_commands, [])
+
+    def test_logical_lut_limit_blocks_publication(self):
+        self.use_edif_fixture()
+        with self.assertRaisesRegex(ValueError, "exceeding its limit"):
+            self.execute("--no-vivado", "--max-luts", "0")
+        self.assertFalse((self.output / "mapping.txt").exists())
+
+    def test_custom_fpga_capacity_reaches_the_native_gate_and_report(self):
+        board = json.loads(self.topology.read_text())
+        for device in board["fpgas"]:
+            del device["part"], device["clb_luts"]
+        self.topology.write_text(json.dumps(board))
+        self.resource_vivado_version = "2025.2_AR000040010"
+        status = self.execute("--custom-fpga-luts", "10000000", "--timing", "off")
+        self.assertEqual(status["status"], "PASS")
+        self.assertEqual(status["hard_native_clb_lut_caps"], {"FPGA_A": 7_500_000, "FPGA_B": 7_500_000})
+        self.assertEqual(status["toolchain"]["vivado_version"], self.resource_vivado_version)
+        dependencies = json.loads((self.output / "target_capacity_dependency_manifest.json").read_text())
+        self.assertEqual(dependencies["custom_fpga_luts"], 10_000_000)
+        self.assertNotIn("approved_catalog_sha256", dependencies)
 
     def test_auto_unavailable_native_sta_publishes_only_structurally_guided_mapping(self):
         status = self.execute()

@@ -38,8 +38,17 @@ class ToolchainContract(unittest.TestCase):
             self.assertEqual(TOOLS.find_vivado(), str(path))
         bin_name = "vivado.bat" if os.name == "nt" else "vivado"
         path = self.file("installation/bin/" + bin_name)
-        with patch.dict(os.environ, {"XILINX_VIVADO": str(self.root / "installation")}, clear=True), patch.object(TOOLS.shutil, "which", return_value=None):
-            self.assertEqual(TOOLS.find_vivado(), str(path))
+        for variable in ("VIVADO", "XILINX_VIVADO"):
+            with self.subTest(variable=variable), patch.dict(os.environ, {variable: str(self.root / "installation")}, clear=True):
+                self.assertEqual(TOOLS.find_vivado(), str(path))
+
+    def test_vivado_minimum_accepts_patches_and_new_releases(self):
+        for version in ("2025.1", "2025.1.1", "2025.2_AR000040010", "2026.1"):
+            with self.subTest(version=version):
+                self.assertEqual(TOOLS.require_vivado_version(version), version)
+        for version in ("2024.2", "2025.0", "2025.0.3", "2025.1oops", "unknown", ""):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "2025.1 or newer"):
+                TOOLS.require_vivado_version(version)
 
     def test_missing_explicit_vivado_does_not_silently_pick_another(self):
         with patch.object(TOOLS.shutil, "which", return_value=None), self.assertRaisesRegex(ValueError, "Cannot find"):
@@ -146,6 +155,18 @@ class ToolchainContract(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
         self.assertEqual(result["checks"]["reporting"], {"status": "FAIL", "error": "missing report font"})
         self.assertEqual(result["checks"]["vivado"]["source_design_loaded"], False)
+
+    def test_edif_preflight_skips_vivado_and_reporting(self):
+        self.file("bin/com/xilinx/rapidwright/edif/partition/Partitioner.class")
+        self.file("jars/runtime.jar")
+        with patch.object(TOOLS, "find_java", return_value="java"), \
+             patch.object(TOOLS, "java_version", return_value="21"), \
+             patch.object(TOOLS, "resolve_backend", return_value=("MtKaHyPar", None)), \
+             patch.object(TOOLS, "find_vivado", side_effect=AssertionError("unexpected Vivado lookup")), \
+             patch.object(TOOLS, "check_reporting", side_effect=AssertionError("unexpected renderer")):
+            result = TOOLS.check_tools(self.root, no_vivado=True)
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(set(result["checks"]), {"python", "java", "mtkahypar", "build"})
 
 
 if __name__ == "__main__":

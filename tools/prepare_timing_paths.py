@@ -204,6 +204,7 @@ def main():
                "-journal", str(output / "vivado.jou"), "-tclargs", "--partition-timing-standalone", str(checkpoint), str(edif), str(output), str(args.max_paths)]
     environment = os.environ.copy()
     environment["RW_TIMING_PYTHON"] = sys.executable
+    environment["RW_PARTITION_HOST_LIBRARY_PATH"] = environment.get("LD_LIBRARY_PATH", "")
     with (output / "console.log").open("w", encoding="utf-8") as log:
         completed = subprocess.run(command, cwd=output, env=environment, stdout=log, stderr=subprocess.STDOUT)
     if completed.returncode or not (output / "timing_reference.json").is_file():

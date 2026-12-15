@@ -29,7 +29,7 @@ public class TestSingletonPartitioner {
         netlist.exportEDIF(input);
         Files.write(target, Arrays.asList("% rapidwright_cost_scale=1", "1 0 1", ""));
         Partitioner.main(new String[] {input.toString(), "1", "auto", "--part_dir", directory.toString(),
-                "--target_graph", target.toString(), "--skip_detailed_reports", "--mtkahypar_bin",
+                "--objective", "cut", "--target_graph", target.toString(), "--skip_detailed_reports", "--mtkahypar_bin",
                 directory.resolve("must_never_launch.exe").toString()});
         Assertions.assertEquals(Arrays.asList("single FPGA_A"), Files.readAllLines(directory.resolve("mapping.txt")));
         Assertions.assertEquals("PASS", Files.readAllLines(directory.resolve("RUN_STATUS.txt")).get(0));
@@ -43,6 +43,7 @@ public class TestSingletonPartitioner {
         org.json.JSONObject provenance = new org.json.JSONObject(new String(Files.readAllBytes(directory.resolve("run_provenance.json")),
                 java.nio.charset.StandardCharsets.UTF_8));
         Assertions.assertFalse(provenance.getBoolean("native_backend_invoked"));
+        Assertions.assertEquals("cut", provenance.getString("objective"));
         Assertions.assertEquals(1, provenance.getInt("minimum_link_hop_analysis_version"));
         Assertions.assertTrue(provenance.getBoolean("minimum_link_hop_analysis_available"));
     }

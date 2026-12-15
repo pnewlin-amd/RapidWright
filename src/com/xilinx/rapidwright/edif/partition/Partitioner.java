@@ -172,8 +172,8 @@ public class Partitioner {
         System.out.println("  --epsilon E                 Set partition imbalance");
         System.out.println("  --threads T                 Set number of threads");
         System.out.println("  --partition_config TYPE     Set preset (default/deterministic)");
-        System.out.println("  --objective OBJ             Set objective (cut/km1/soed)");
-        System.out.println("  --target_graph FILE         Weighted METIS FPGA topology; enables Steiner objective");
+        System.out.println("  --objective OBJ             Mt-KaHyPar objective (steiner_tree/cut/km1/soed)");
+        System.out.println("  --target_graph FILE         Weighted METIS topology; defaults to steiner_tree");
         System.out.println("  --resource_capacities FILE  Hard per-FPGA logical-resource capacities");
         System.out.println("  --refine_passes N           Directed path refinement passes (default 3; 0 audits baseline)");
         System.out.println("  --capture_cohorts MODE      Bounded whole-frontier capture cleanup: off (default), or explicit auto; pass0/k1 disable");
@@ -742,6 +742,14 @@ public class Partitioner {
             if (fixedVertexFile != null) {
                 mtPartitioner.setFixedVerticesFile(fixedVertexFile);
             }
+            // A supplied topology sets the default. An explicit solver objective
+            // can override it while the refiner still uses the board graph.
+            if (targetGraph != null) {
+                if (k > 64) {
+                    throw new IllegalArgumentException("Mt-KaHyPar v1.6.2 Steiner mapping supports <=64 FPGAs");
+                }
+                mtPartitioner.setTargetGraph(targetGraph);
+            }
             for (int i = 3; i < args.length; i++) {
                 String arg = args[i];
                 if (arg.equals("--seed") && i + 1 < args.length) {
@@ -784,11 +792,8 @@ public class Partitioner {
                     mtPartitioner.setVcycles(Integer.parseInt(arg.substring("--num_vcycles=".length())));
                 }
             }
-            if (targetGraph != null) {
-                if (k > 64) {
-                    throw new IllegalArgumentException("Mt-KaHyPar v1.6.2 Steiner mapping supports <=64 FPGAs");
-                }
-                mtPartitioner.setTargetGraph(targetGraph);
+            if (targetGraph == null && "steiner_tree".equals(mtPartitioner.getObjective())) {
+                throw new IllegalArgumentException("The steiner_tree objective requires --target_graph");
             }
             // print user flags summary
             System.out.printf("Partitioner flag: objective=%s%n", mtPartitioner.getObjective());
@@ -961,6 +966,7 @@ public class Partitioner {
             org.json.JSONObject provenance = new org.json.JSONObject();
             provenance.put("backend_version", k == 1 ? org.json.JSONObject.NULL : "1.6.2");
             provenance.put("native_backend_invoked", k > 1);
+            provenance.put("objective", mt.getObjective());
             provenance.put("source_input", inputPath.toAbsolutePath().normalize().toString());
             if (!loadedInputHash.equals(sha256(inputPath))) {
                 throw new IllegalStateException("Input changed during partitioning; discard this run and use a stable checkpoint/export");

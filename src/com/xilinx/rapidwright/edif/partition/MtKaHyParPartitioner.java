@@ -166,7 +166,7 @@ public class MtKaHyParPartitioner implements AbstractPartitioner {
             cmd.add("-f");
             cmd.add(toolPath(fixedVerticesFile));
         }
-        if (targetGraph != null) {
+        if (targetGraph != null && "steiner_tree".equals(objective)) {
             cmd.add("-g");
             cmd.add(toolPath(targetGraph));
         }

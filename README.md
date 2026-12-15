@@ -1,87 +1,89 @@
-# RapidWright  
+# RapidWright FPGA partitioner
 
-Try RapidWright in your browser: [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/clavin-xlnx/RapidWright-binder/python3-no-docker?labpath=HelloWorld.ipynb)
+Split a 50,000-LUT VP1902 design across a J4 board. Each run writes the FPGA assignments to `mapping.txt`.
 
-![Build](https://github.com/Xilinx/RapidWright/workflows/Build/badge.svg)
+## Clone and build
 
-RapidWright is an open source project from AMD Research and
-Advanced Development (formerly Xilinx Research Labs) that
-provides a new bridge to Vivado through reading and writing design
-checkpoint (DCP) files.  Its mission is to enable power users greater
-flexibility in customizing solutions to their unique implementation
-challenges.
-
-RapidWright also provides a new design methodology leveraging
-pre-implemented modules (modules that have been synthesized, placed
-and routed out-of-context).  These pre-implemented modules can be
-cached, replicated and relocated using the RapidWright framework. We
-see pre-implemented modules as a way to build systematic shells and
-overlays and a core piece of strategy in achieving near-spec
-performance.
-
-If you run into issues, feel free to file an issue on the [Github
-issue tracker](https://github.com/Xilinx/RapidWright/issues/new), or,
-for more broad questions/requests, post on our [discussion
-forum](https://github.com/Xilinx/RapidWright/discussions). [Documentation](http://www.rapidwright.io/docs/index.html)
-and [Javadoc](http://www.rapidwright.io/javadoc/index.html) reference is also available.
-
-For more information, please see http://www.rapidwright.io.
-
-NOTE: RapidWright is not an official product from Xilinx and designs
-created or derived from it are not warranted. Please see
-LICENSE.TXT for full details.
-
-## FPGA partition mapping
-
-This branch includes a hardware-aware, mapping-only FPGA partitioner using
-**Mt-KaHyPar v1.6.2**, topology-aware register-free path refinement, sampled
-source timing, and Vivado-validated resource caps. Start with the
-[partitioner manual](doc/partition/README.md) for build requirements, a
-netlist-plus-topology quick start, tool discovery, all options, and validation
-scope. It produces mappings and reports; it does not create wrapped netlists.
-
-To ask Codex about a command, a benchmark result, or the limits of the
-partitioner, see [Ask the partitioner assistant](doc/partition/README.md#ask-the-partitioner-assistant).
-
-## Installation
-
-### Easiest way to Checkout and Compile a RapidWright Repo Locally:
-
-```
-git clone https://github.com/Xilinx/RapidWright.git
+```bash
+git clone --branch Partitioner_Extreme_Overhaul --single-branch \
+    https://github.com/pnewlin-amd/RapidWright.git
 cd RapidWright
-./gradlew compileJava
+module load jdk/21.0.2 kahypar/1.6.2 python/3.13.0
+./gradlew compileJava --no-daemon
+
+mkdir example_partition
+cp test/resources/partition/example_50k/pipeline_50k.{edf.gz,dcp} example_partition/
+cp test/resources/partition/topologies/j4_board_topology.json example_partition/j4.json
+cd example_partition
 ```
 
-More details here:
-http://www.rapidwright.io/docs/Install.html
+## Partition an EDIF netlist (Example 1)
 
+`--no-vivado` reads plain or gzipped EDIF directly. This example assigned 25,000 logical LUTs to each VP1902.
 
-### How to Update RapidWright to the Latest Revision
-
-```
-cd $RAPIDWRIGHT_PATH
-git pull
-# resolve any issues
-./gradlew updateJars
-./gradlew compileJava
+```bash
+../partitioner --input pipeline_50k.edf.gz --no-vivado --system-topology j4.json \
+    --target-part VP1902 --fpga-count 2 --quality fast --output edif
+cat edif/mapping.txt edif/logical_lut_report.txt
 ```
 
-### Python Setup
+## Partition an EDIF netlist (Example 2)
 
-```
-pip install rapidwright
-```
+Run this setup once for Example 2 and the DCP example. By default, **Vivado 2025.1 or newer** measures LUT usage and samples timing paths when available.
 
-More details here:
-http://www.rapidwright.io/docs/Install_RapidWright_as_a_Python_PIP_Package.html
-
-### Development setup
-
-RapidWright includes a git pre-commit hook that runs some quick checks before commits. After cloning the repository, the hook is not enabled by default. To enable it, run this command:
-
-```
-make enable_pre_commit_hook
+```bash
+module load vivado/2025.1
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r ../scripts/partition/requirements.txt
 ```
 
-You will only have to do this once.
+Model four custom 25,000-LUT FPGAs. Lowering the default 75% limit to 70% allows 17,500 LUTs per chip. Vivado measures LUT usage in all three iterations. `--timing off` skips timing analysis.
+
+```bash
+gzip -dc pipeline_50k.edf.gz > pipeline_50k.edf
+../partitioner --input pipeline_50k.edf --system-topology j4.json \
+    --fpga-count 4 --custom-fpga-luts 25000 --lut-utilization 0.70 \
+    --balance 0.10 --search-balance 0.10 --leaf-luts 1000 \
+    --objective cut --iterations 3 --timing off --output custom
+cat custom/mapping.txt custom/lut_report.txt
+```
+
+- `--balance 0.10` targets at most 10% above average. `--search-balance 0.10` applies that range during the search.
+- `--leaf-luts 1000` keeps up to 1,000 LUTs together, giving 50 blocks here. The default `auto` gives 500.
+- `--objective cut` asks Mt-KaHyPar to minimize crossing nets. The default `steiner_tree` favors fewer hops and wider links. Other choices are `km1` and `soed`.
+
+## Partition a DCP netlist
+
+Vivado extracts the netlist from the DCP. See `dcp/report.html` for LUT usage and signals crossing between FPGAs.
+
+```bash
+../partitioner --input pipeline_50k.dcp --system-topology j4.json \
+    --target-part VP1902 --fpga-count 2 --quality fast --output dcp
+cat dcp/mapping.txt dcp/lut_report.txt
+```
+
+Use a new `--output` directory per run. In `mapping.txt`, children inherit their parent’s FPGA unless listed separately.
+The first iteration’s raw Mt-KaHyPar output is in `<output>/candidate_00/partition.log`.
+
+## Describe your board in JSON
+
+Save this as `board.json` and use `--system-topology board.json`. Keep the format version (`schema`) set to `c/1`.
+
+```json
+{
+  "schema": "c/1",
+  "fpgas": [{"id": 0, "path": "C01/S01/E"}, {"id": 1, "path": "C01/S01/F"}],
+  "edges": [{"a_id": 0, "a": "C01/S01/E", "b_id": 1, "b": "C01/S01/F", "lanes": 16}]
+}
+```
+
+- **`id`** is a unique nonnegative integer you assign each FPGA. Here `0` identifies chip E. `--fpga-count 2` maps the two lowest IDs to `FPGA_A` and `FPGA_B` in order.
+- **`path`** names the chip’s location. `C01/S01/E` means chassis 1, slot 1, position E. For virtual chips, use unique names like `left` and `right`.
+- **`edges`** lists each direct link once. `a_id` and `a` give one chip’s ID and path, `b_id` and `b` the other’s. `lanes` counts parallel channels (16 here). All chips must be reachable, directly or through other chips.
+
+[J4 example in test/][j4] · [Topology format][topology] · [All switches][options]
+
+[j4]: https://github.com/pnewlin-amd/RapidWright/blob/Partitioner_Extreme_Overhaul/test/resources/partition/topologies/j4_board_topology.json
+[topology]: https://github.com/pnewlin-amd/RapidWright/blob/Partitioner_Extreme_Overhaul/doc/partition/BOARD_TOPOLOGY_INPUT.md
+[options]: https://github.com/pnewlin-amd/RapidWright/blob/Partitioner_Extreme_Overhaul/doc/partition/README.md#all-high-level-options

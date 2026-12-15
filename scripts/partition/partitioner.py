@@ -1,4 +1,4 @@
-"""Topology-aware mapping with Mt-KaHyPar 1.6.2 and native Vivado acceptance.
+"""Topology-aware mapping with Mt-KaHyPar 1.6.2 and optional Vivado validation.
 
 Only reads/serializes the source netlist and writes assignment/report files.
 No wrapped, regrouped, placed or routed partition netlist is produced.
@@ -743,11 +743,15 @@ def parser():
     result.add_argument("--input", type=Path, help="Post-synthesis DCP or EDIF (required except with --check-tools)")
     result.add_argument("--system-topology", "--system_topology", type=Path, help="System topology JSON or graph (required except with --check-tools)")
     result.add_argument("--check-tools", action="store_true", help="Check Python/Tcl, Java, Vivado, Mt-KaHyPar and compiled runtime; no input or solver job")
+    result.add_argument("--no-vivado", action="store_true",
+                        help="Read EDIF (.edf, .edif or gzipped) directly and check logical LUT counts. Skip Vivado, timing and HTML reports.")
     subset = result.add_mutually_exclusive_group()
     subset.add_argument("--fpga-count", type=int, help="Use this many physical board FPGAs (first sorted IDs); default: all")
     subset.add_argument("--fpga-ids", nargs="+", type=int, help="Explicit physical board FPGA IDs instead of all devices")
     result.add_argument("--output", type=Path, help="New result directory; default: partition_results/<design>_<UTC timestamp>")
     result.add_argument("--quality", choices=("fast", "balanced", "thorough"), default="balanced")
+    result.add_argument("--objective", choices=("steiner_tree", "cut", "km1", "soed"), default="steiner_tree",
+                        help="Mt-KaHyPar objective (default: steiner_tree). Refinement always uses the board topology.")
     result.add_argument("--partition-preset", choices=("default", "deterministic"), default="default",
                         help="Mt-KaHyPar 1.6.2 preset; deterministic opts in and requires no mapping constraints")
     result.add_argument("--iterations", type=int, help="Native feedback iterations (quality default: 1/3/5); multi-FPGA runs use the full budget unless --early-stop")
@@ -768,14 +772,18 @@ def parser():
     result.add_argument("--extra-delay-ns", type=float, help="Explicit modeled extra delay per FPGA crossing; no default delay is invented")
     result.add_argument("--max-luts", type=int, help="Hard native CLB LUT cap on every FPGA")
     result.add_argument("--fpga-lut-caps", type=Path, help="JSON {FPGA_A: N, ...}; requires every FPGA")
-    result.add_argument("--target-part", help="Uniform actual target device/part; never defaults to the source checkpoint part")
+    target = result.add_mutually_exclusive_group()
+    target.add_argument("--target-part", help="Uniform actual target device/part; never defaults to the source checkpoint part")
+    target.add_argument("--custom-fpga-luts", type=int, metavar="N",
+                        help="Total LUTs per custom FPGA before --lut-utilization (default 75%%). "
+                             "Use with a topology without target part declarations.")
     result.add_argument("--fpga-parts", type=Path, help="Topology-SHA-bound per-physical-ID target assignment; otherwise auto-read <topology>.targets.json")
     result.add_argument("--part-catalog", type=Path, help="Optional identity-bound replacement LUT_ELEMENTS catalog; default bundled installed Vivado 2025.1 catalog")
-    result.add_argument("--lut-utilization", type=float, default=0.75, help="Hard fraction of target LUT_ELEMENTS; may tighten to (0,75%%], never waive the user75%% bound")
+    result.add_argument("--lut-utilization", type=float, default=0.75, help="Maximum fraction of each FPGA's LUTs to use, in (0, 0.75] (default 0.75)")
     result.add_argument("--source-checkpoint", type=Path, help="Original DCP corresponding to EDIF input; supplied export receipt is pinned as a manifest association")
     result.add_argument("--native-primitives", type=Path, help="Native primitive inventory from that DCP")
     result.add_argument("--part", help="FPGA part for importing EDIF if no embedded part property")
-    result.add_argument("--leaf-luts", default="auto")
+    result.add_argument("--leaf-luts", default="auto", help="Keep hierarchy blocks up to this many logical LUTs together (default: auto)")
     result.add_argument("--logical-balance", type=float, help="Optional tighter raw LUT imbalance guard; default max(0.5,k-1), leaving the native LUT caps in control")
     result.add_argument("--quality-guard", choices=("ranked", "componentwise"), default="ranked",
                         help="Ranked follows the objective priority; componentwise preserves each reference path metric")
@@ -800,6 +808,45 @@ def parser():
     return result
 
 
+def solver_options(args, graph, starts, passes, search_balance, logical_balance, binary, library, cohorts):
+    options = ["--target_graph", str(graph), "--objective", args.objective, "--skip_detailed_reports",
+               "--threads", str(args.threads), "--starts", str(starts), "--refine_passes", str(passes),
+               "--epsilon", str(search_balance), "--logical_epsilon", str(logical_balance),
+               "--cut_budget", str(args.cut_growth), "--snake_weight", str(args.snake_weight),
+               "--quality_guard", args.quality_guard]
+    if binary:
+        options += ["--mtkahypar_bin", binary]
+    if args.partition_preset == "deterministic":
+        options += ["--partition_config", "deterministic"]
+    if cohorts["backend_supported"]:
+        options += ["--capture_cohorts", cohorts["requested"]]
+    if args.wsl:
+        options += ["--wsl", args.wsl]
+    if library:
+        options += ["--mtkahypar_lib", library]
+    if args.mapping_constraints:
+        options += ["--mapping_constraints", str(args.mapping_constraints.resolve())]
+    if args.logical_resource_capacities:
+        options += ["--resource_capacities", str(args.logical_resource_capacities.resolve())]
+    if args.verbose_mapping:
+        options += ["--verbose_mapping"]
+    return options
+
+
+def check_logical_result(candidate, source_hash, caps):
+    """Check the EDIF counts before publishing a logical-only mapping."""
+    mapping_hash = candidate_mapping_hash(candidate, source_hash)
+    with (candidate / "logical_resources.tsv").open(newline="") as stream:
+        counts = {row["partition"]: int(row["logical_lut_primitives"])
+                  for row in csv.DictReader(stream, delimiter="\t")}
+    if counts.keys() != caps.keys():
+        raise ValueError("Logical LUT report must cover every selected FPGA")
+    for label, used in counts.items():
+        if used > caps[label]:
+            raise ValueError(f"{label} uses {used} logical LUTs, exceeding its limit of {caps[label]}")
+    return mapping_hash, counts
+
+
 def execute(args):
     started_perf, started_cpu = time.perf_counter(), time.process_time()
     started_utc = datetime.now(timezone.utc).isoformat()
@@ -814,7 +861,9 @@ def execute(args):
     state = {"status": "RUNNING", "backend_version": "1.6.2", "candidates": [],
              "partition_preset_requested": args.partition_preset,
              "frontend_sha256": sha256(Path(__file__))}
-    status.write_text(json.dumps(state, indent=2))
+    state["objective"] = args.objective
+    with status.open("x") as stream:
+        json.dump(state, stream, indent=2)
     native_session = None
     runtime_monitor = None
     published_mapping_hash = None
@@ -830,6 +879,14 @@ def execute(args):
         verify_snapshots(source_pair_snapshots)
 
     try:
+        if args.no_vivado:
+            if not args.input.resolve().name.lower().endswith((".edf", ".edif", ".edf.gz", ".edif.gz")):
+                raise ValueError("--no-vivado requires a readable synthesized EDIF (.edf, .edif, .edf.gz or .edif.gz)")
+            if (args.timing == "required" or args.timing_paths or args.extra_delay_ns is not None
+                    or args.source_checkpoint or args.native_primitives or args.part or args.vivado):
+                raise ValueError("--no-vivado cannot use native timing, Vivado or checkpoint import options")
+            if args.iterations not in (None, 1) or args.early_stop:
+                raise ValueError("--no-vivado runs one round without native feedback. Use --starts for more solver runs.")
         if args.partition_preset == "deterministic" and args.mapping_constraints:
             raise ValueError("--partition-preset deterministic cannot use --mapping-constraints: the Java backend changes fixed-vertex deterministic to quality")
         if not math.isfinite(args.native_timeout_seconds) or args.native_timeout_seconds <= 0:
@@ -854,7 +911,10 @@ def execute(args):
         passes = args.refine_passes if args.refine_passes is not None else (1, 3, 6)[quality]
         if min(iterations, starts, args.threads) < 1 or passes < 0:
             raise ValueError("Iterations, starts and threads must be positive; passes nonnegative")
-        runtime_monitor, runtime_pins = start_runtime_monitor(started_perf, started_cpu, started_utc, args.wsl)
+        if args.no_vivado:
+            iterations = 1
+        else:
+            runtime_monitor, runtime_pins = start_runtime_monitor(started_perf, started_cpu, started_utc, args.wsl)
         source = args.input.resolve()
         source_hash = sha256(source)
         topology_source = args.system_topology.resolve()
@@ -889,7 +949,7 @@ def execute(args):
         capacity_spec.loader.exec_module(capacity)
         caps, balance_capacities, target_capacity, target_snapshots = capacity.prepare(
             topology_source, out, [fpga_label(i) for i in range(k)], caps, args.target_part, args.fpga_parts,
-            args.part_catalog, args.lut_utilization)
+            args.part_catalog, args.lut_utilization, custom_fpga_luts=args.custom_fpga_luts)
         search_balance = resolve_search_balance(args.balance, args.search_balance, balance_capacities)
         if sha256(capacity_source) != capacity_source_sha or target_capacity["original_inputs_sha256"][str(topology_source)] != topology_source_hash:
             raise ValueError("Target helper or original topology changed during target preparation")
@@ -902,8 +962,12 @@ def execute(args):
                      native_balance_search_envelope=search_balance)
         dependency_manifest = out / "target_capacity_dependency_manifest.json"
         dependencies = {str(capacity_source): capacity_source_sha, **target_capacity["original_inputs_sha256"]}
-        dependency_raw = (json.dumps({"schema": "target_capacity_dependency_freeze_v1", "files_sha256": dependencies,
-                                     "approved_catalog_sha256": capacity.APPROVED_CATALOG_SHA256}, indent=2) + "\n").encode()
+        dependency_record = {"schema": "target_capacity_dependency_freeze_v1", "files_sha256": dependencies}
+        if args.custom_fpga_luts is None:
+            dependency_record["approved_catalog_sha256"] = capacity.APPROVED_CATALOG_SHA256
+        else:
+            dependency_record["custom_fpga_luts"] = args.custom_fpga_luts
+        dependency_raw = (json.dumps(dependency_record, indent=2) + "\n").encode()
         dependency_sha = hashlib.sha256(dependency_raw).hexdigest()
         with dependency_manifest.open("xb") as stream: stream.write(dependency_raw)
         if sha256(dependency_manifest) != dependency_sha: raise ValueError("Expected target dependency freeze bytes changed")
@@ -914,12 +978,13 @@ def execute(args):
         state.update(effective_logical_balance=logical_balance, logical_balance_policy=logical_balance_policy,
                      logical_balance_requested=args.logical_balance,
                      logical_resource_capacities_explicit=bool(args.logical_resource_capacities))
-        renderer, report_font, report_runtime, report_tool_pins = prepare_reporting(out)
-        presentation_names = renderer.REPORT_FILES
-        state["report_runtime"] = report_runtime
+        if not args.no_vivado:
+            renderer, report_font, report_runtime, report_tool_pins = prepare_reporting(out)
+            presentation_names = renderer.REPORT_FILES
+            state["report_runtime"] = report_runtime
         status.write_text(json.dumps(state, indent=2))
         cap_file = out / "native_lut_caps.tsv"
-        if caps:
+        if caps and not args.no_vivado:
             cap_file.write_text("partition\tclb_luts\n" + "".join(f"{label}\t{caps[label]}\n" for label in sorted(caps)))
         inputs = out / "inputs"
         for name in ("mapping_constraints", "logical_resource_capacities", "weight_model"):
@@ -930,7 +995,8 @@ def execute(args):
                 shutil.copy2(original.resolve(), target)
                 setattr(args, name, target)
         java = find_java(args.java)
-        args.vivado = find_vivado(args.vivado)
+        if not args.no_vivado:
+            args.vivado = find_vivado(args.vivado)
         binary, library = resolve_backend(args.mtkahypar_bin, args.wsl, args.mtkahypar_lib) if k > 1 else (None, None)
         state["toolchain"] = {"java": java, "vivado": args.vivado, "mtkahypar": binary,
                               "mtkahypar_library": library, "wsl_distribution": args.wsl,
@@ -943,9 +1009,42 @@ def execute(args):
                          for path in sorted(engine.rglob("*.class"))}
         (out / "engine_manifest.json").write_text(json.dumps(engine_hashes, indent=2))
         state["engine_manifest_sha256"] = sha256(out / "engine_manifest.json")
+        cohort_configuration = capture_cohort_configuration(args.capture_cohorts, k, passes, engine)
+        state["capture_cohort_cleanup"] = cohort_configuration
+        solver_flags = solver_options(args, graph, starts, passes, search_balance, logical_balance,
+                                      binary, library, cohort_configuration)
         java_base = [java, "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED", f"-Xmx{args.heap}",
                      f"-XX:ActiveProcessorCount={args.threads}",
                      "-cp", str(engine) + os.pathsep + str(REPO / "jars/*")]
+        if args.no_vivado:
+            candidate = out / "candidate_00"
+            candidate.mkdir()
+            heap = args.heap or automatic_java_heap(source.stat().st_size, None)
+            java_base[2] = "-Xmx" + heap
+            command = java_base + [MAIN + "Partitioner", str(source), str(k), args.leaf_luts,
+                                   "--part_dir", str(candidate), "--seed", str(args.seed)] + solver_flags
+            if args.weight_model:
+                command += ["--weight_model", str(args.weight_model.resolve())]
+            run(command, REPO, candidate / "partition.log")
+            mapping_hash, counts = check_logical_result(candidate, source_hash, caps)
+            hashes = freeze_selected_reports(candidate)
+            copy_endpoint_kind_diagnostic(candidate, out, source_hash, mapping_hash)
+            copy_selected_reports(candidate, out, hashes)
+            staged = out / "mapping.txt.pending"
+            shutil.copy2(candidate / "mapping.txt", staged)
+            verify_selected_reports(candidate, out, hashes)
+            verify_snapshots({source: source_hash, graph: state["topology_sha256"],
+                              staged: mapping_hash, **target_snapshots})
+            capacity.verify_originals(target_capacity)
+            state.update(status="LOGICAL_ONLY", source_input=str(source), source_sha256=source_hash,
+                         mapping_sha256=mapping_hash, logical_luts=counts, logical_lut_caps=caps,
+                         java_heap=heap, native_cap_check="NOT_RUN", timing_guidance="disabled",
+                         scope="Logical EDIF primitive counts only. Vivado utilization and timing were skipped.")
+            os.replace(staged, out / "mapping.txt")
+            published_mapping_hash = mapping_hash
+            status.write_text(json.dumps(state, indent=2))
+            print(f"Logical mapping: {out / 'mapping.txt'} (EDIF LUT counts only)")
+            return
         if args.source_checkpoint and args.native_primitives:
             if source.suffix.lower() == ".dcp":
                 raise ValueError("External reference shortcut expects EDIF input")
@@ -969,6 +1068,8 @@ def execute(args):
                 command += ["--part", args.part]
             run_with_source_pair(command, out, out / "source_export.log")
             metadata = json.loads((native_input / "metadata.json").read_text())
+            if "vivado_version" in metadata:
+                toolchain().require_vivado_version(metadata["vivado_version"])
             netlist, checkpoint, inventory = (Path(metadata[key]) for key in ("input_edif", "checkpoint", "native_primitives"))
         netlist_hash, checkpoint_hash, inventory_hash = sha256(netlist), sha256(checkpoint), sha256(inventory)
         if source_pair_association is None:
@@ -1104,40 +1205,17 @@ def execute(args):
         scalar_caps_file = None
         accepted = []
         anchor_supported = (engine / "com/xilinx/rapidwright/edif/partition/AcceptedQualityAnchor.class").is_file()
-        cohort_configuration = capture_cohort_configuration(args.capture_cohorts,k,passes,engine)
-        state["capture_cohort_cleanup"] = cohort_configuration
         state["native_feedback_quality_guard"] = "accepted_mapping_anchor" if anchor_supported else "current_native_baseline"
         state["quality_guard_policy"] = args.quality_guard
         for iteration in range(iterations):
             candidate = out / f"candidate_{iteration:02d}"
             candidate.mkdir(exist_ok=True)
             command = java_base + [MAIN + "Partitioner", str(netlist), str(k), args.leaf_luts,
-                "--target_graph", str(graph), "--part_dir", str(candidate), "--skip_detailed_reports",
-                "--threads", str(args.threads), "--starts", str(starts), "--refine_passes", str(passes),
-                "--epsilon", str(search_balance), "--logical_epsilon", str(logical_balance),
-                "--cut_budget", str(args.cut_growth), "--snake_weight", str(args.snake_weight),
-                "--quality_guard", args.quality_guard,
-                "--seed", str(args.seed + iteration * starts)]
-            if binary:
-                command += ["--mtkahypar_bin", binary]
-            if args.partition_preset == "deterministic":
-                command += ["--partition_config", "deterministic"]
-            if cohort_configuration["backend_supported"]:
-                command += ["--capture_cohorts", cohort_configuration["requested"]]
-            if args.wsl:
-                command += ["--wsl", args.wsl]
-            if library:
-                command += ["--mtkahypar_lib", library]
-            for flag, value in (("mapping_constraints", args.mapping_constraints),
-                                ("resource_capacities", args.logical_resource_capacities)):
-                if value:
-                    command += ["--" + flag, str(value.resolve())]
+                                   "--part_dir", str(candidate), "--seed", str(args.seed + iteration * starts)] + solver_flags
             if weight_file:
                 command += ["--vertex_weight_file", str(weight_file)]
             elif args.weight_model:
                 command += ["--weight_model", str(args.weight_model.resolve())]
-            if args.verbose_mapping:
-                command += ["--verbose_mapping"]
             if scalar_caps_file:
                 command += ["--scalar_capacities", str(scalar_caps_file)]
             if anchor_supported and accepted and accepted[0]["path_analysis_complete"]:
@@ -1237,6 +1315,12 @@ def execute(args):
             verify_selected_reports(candidate, None, java_report_hashes)
             run_with_source_pair(java_base + [MAIN + "VivadoResourceOracle", str(native / "vivado_resources.tsv"),
                             str(candidate / "mapping.txt"), str(candidate)], REPO, candidate / "oracle.log")
+            # Supplied EDIF/checkpoint pairs skip the input export. Check the
+            # actual resource run for both paths without another Vivado launch.
+            provenance = (candidate / "vivado_provenance.txt").read_text(encoding="utf-8-sig")
+            version = next((line.split("=", 1)[1] for line in provenance.splitlines()
+                            if line.startswith("vivado_version=")), "")
+            state["toolchain"]["vivado_version"] = toolchain().require_vivado_version(version)
             retained_report_hashes = post_native_selected_reports(candidate, java_report_hashes)
             java_immutable_hashes = {name: digest for name, digest in java_report_hashes.items()
                                      if name not in ("metric_definitions.txt", "logical_lut_report.txt", "lut_report.txt")}
@@ -1473,7 +1557,7 @@ if __name__ == "__main__":
         options = arguments.parse_args()
         if options.check_tools:
             report = toolchain().check_tools(REPO, options.java, options.vivado, options.mtkahypar_bin,
-                                             options.wsl, options.mtkahypar_lib)
+                                             options.wsl, options.mtkahypar_lib, no_vivado=options.no_vivado)
             print(json.dumps(report, indent=2))
             sys.exit(0 if report["status"] == "PASS" else 1)
         if options.input is None or options.system_topology is None:
